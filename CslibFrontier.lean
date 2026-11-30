@@ -6422,6 +6422,7 @@ public import CslibFrontier.Computability.PCP.Completeness
 public import CslibFrontier.Logics.FirstOrder.Ordered.QFNumeric.Tuple
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.Hybrid
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Charges
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.WordEnvironment
 public import CslibFrontier.Logics.Propositional.Resolution.Restrict
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.WorstCase
 public import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.Extension
@@ -9993,6 +9994,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.GeneralK
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Uhlig
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Incidence
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence.Relabel
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Reference
 public import CslibFrontier.Algorithms.Lean.Query.Matroid.Intersection
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.EntryContraction
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Emit.Layout
@@ -11189,6 +11191,7 @@ public import CslibFrontier.Foundations.Data.List.DotProduct
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.Succinct
 public import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Redundant
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField.Native
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.SharedOracle
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.ProducerQueries
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.OutputToTape
 public import CslibFrontier.Foundations.RelationAlgebra.Game

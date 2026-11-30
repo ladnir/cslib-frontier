@@ -21,6 +21,8 @@ All activation requests and replies are classical. Both registers query the same
 
 Inlining the adversary preserves the law of the result and the full joint state. The theorem
 covers a stateful adversary and an adaptive environment in this call-and-return model.
+An environment running the adversary's code can issue its local device and endpoint requests
+through a forwarding machine. The same regrouping works when a stateful machine answers them.
 -/
 
 public section
@@ -204,5 +206,27 @@ theorem run_eq_inline (M : Machine OracleSpec.empty (P ⊕ₒ N))
   erw [runWith_inline M H A Z t (⟨ρ, hρ, m⟩ : JointRegisters z a Ref M.State)]
   erw [PMF.map_comp]
   rfl
+
+/-- Moving the adversary's program into the caller and forwarding its requests to the original
+device and network port preserves the initialized output law. -/
+theorem run_eq_forwarding (M : Machine OracleSpec.empty (P ⊕ₒ N))
+    (H : (Fin x → Bool) → Fin y → Bool) (A : Machine (LocalPort N) E)
+    (Z : ProbOracleComp (LocalPort P ⊕ₒ E) α)
+    (ρ : Matrix ((Fin z → Bool) × (Fin a → Bool) × Ref) ((Fin z → Bool) × (Fin a → Bool) × Ref) ℂ)
+    (hρ : IsDensityMatrix ρ) :
+    run M H A Z ρ hρ = run M H (Machine.id (LocalPort N))
+      ((Machine.liftRight (LocalPort P) A).link Z) ρ hρ := by
+  simp only [run_eq_inline, Machine.liftRight_id, Machine.link_id]
+
+/-- An adversary that calls a stateful machine through interface `D` can be linked into the
+caller. The inner machine retains ownership of its device and endpoint port on both sides. -/
+theorem run_comp {ιD : Type} {D : ιD → Type} (M : Machine OracleSpec.empty (P ⊕ₒ N))
+    (H : (Fin x → Bool) → Fin y → Bool) (A : Machine D E) (T : Machine (LocalPort N) D)
+    (Z : ProbOracleComp (LocalPort P ⊕ₒ E) α)
+    (ρ : Matrix ((Fin z → Bool) × (Fin a → Bool) × Ref) ((Fin z → Bool) × (Fin a → Bool) × Ref) ℂ)
+    (hρ : IsDensityMatrix ρ) :
+    run M H (A.comp T) Z ρ hρ =
+      run M H T ((Machine.liftRight (LocalPort P) A).link Z) ρ hρ := by
+  simp only [run_eq_inline, Machine.liftRight_comp, Machine.link_comp]
 
 end Cslib.Crypto.Protocols.UC.Quantum.ClassicalMessages

@@ -4,12 +4,17 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Peter Rindal
 -/
 
+module
+-- upstream: local-only (test)
+
 import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ClassicalMessages
 
 /-! A scheduler measures its private qubit to release or abort the library's ideal OT.
 The receiver's output distribution depends on that measurement even when the qubit is entangled
 with the environment or a reference. -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.UCQuantumTransfer
 open Cslib Cslib.Crypto.Protocols.UC Cslib.Quantum Turing.MultiTapeTM
@@ -57,8 +62,9 @@ private theorem advMeasure (H : (Fin x → Bool) → Fin y → Bool)
     (s : JointRegisters z 1 Ref idealOT.State) :
     adversaryPort idealOT H (.inl (.measure, encUnary 0)) s =
     ((JointRegisters.swap s).measure (fun w => w 0)).map
-      (fun v => ([v.1], JointRegisters.swap v.2)) :=
-  JointRegisters.secondWord_measure H (0 : Fin 1) s
+      (fun v => ([v.1], JointRegisters.swap v.2)) := by
+  rw [adversaryPort_device]
+  exact JointRegisters.secondWord_measure H (0 : Fin 1) s
 
 private theorem sender :
     Machine.closeEval ((idealOT.handle (.inl (0, OTInput.send ⟨false, true⟩))).run {}) =
@@ -88,6 +94,18 @@ private theorem release (H : (Fin x → Bool) → Fin y → Bool) (b bit : Bool)
     simp [IdealFunctionality.toProtocol, fot, StateT.run, ready, OTState.receiverOutput,
       OTMessages.select, outcome]
 
+private theorem readout_congr {S T : Type} (s : JointRegisters z 1 Ref S)
+    (t : JointRegisters z 1 Ref T) (h : s.density = t.density) :
+    POVM.basis.measureDensity (JointRegisters.swap s).density
+      (JointRegisters.swap s).isDensityMatrix =
+      POVM.basis.measureDensity (JointRegisters.swap t).density
+        (JointRegisters.swap t).isDensityMatrix := by
+  have hd : (JointRegisters.swap s).density = (JointRegisters.swap t).density := by
+    ext ⟨a, z, r⟩ ⟨b, w, e⟩
+    simp only [JointRegisters.swap_density_apply, h]
+  ext i
+  simp only [POVM.measureDensity_apply, hd]
+
 /-- The receiver gets its selected bit exactly on the scheduler's one branch. -/
 private theorem transferFrom (H : (Fin x → Bool) → Fin y → Bool) (choice : Bool)
     (s : JointRegisters z 1 Ref idealOT.State) :
@@ -107,17 +125,23 @@ private theorem transferFrom (H : (Fin x → Bool) → Fin y → Bool) (choice :
     ProbOracleComp.runWith_pure, PMF.map_bind, PMF.pure_map]
   erw [advMeasure H]
   simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def, PMF.pure_bind]
-  rw [DeviceState.measure, ← PMF.bindOnSupport_eq_bind, PMF.bindOnSupport_bindOnSupport]
-  simp only [PMF.pure_bindOnSupport]
-  let d := POVM.basis.measureDensity (JointRegisters.swap s).density
-    (JointRegisters.swap s).isDensityMatrix
-  let read := fun p : (Fin 1 → Bool) × (Fin z → Bool) × Ref => p.1 0
-  change _ = d.map (outcome choice ∘ read)
-  conv_rhs => rw [← PMF.map_comp]
-  conv_rhs => rw [← PMF.bind_pure_comp, ← PMF.bindOnSupport_eq_bind]
-  apply congrArg (PMF.bindOnSupport (d.map read))
-  funext bit hb
-  apply release H choice bit _ rfl
+  let t : JointRegisters z 1 Ref idealOT.State := { s with serviceState := ready choice }
+  let measure := (JointRegisters.swap t).measure (fun w => w (0 : Fin 1))
+  trans measure.map (fun p => outcome choice p.1)
+  · rw [← PMF.bind_pure_comp]
+    conv_lhs => rw [← PMF.bindOnSupport_eq_bind]
+    conv_rhs => rw [← PMF.bindOnSupport_eq_bind]
+    apply congrArg measure.bindOnSupport
+    funext result hr
+    apply release H choice result.1
+    have hs : ([result.1], JointRegisters.swap result.2) ∈
+        (JointRegisters.secondWord H (.measure, encUnary 0) t).support := by
+      erw [JointRegisters.secondWord_measure H (0 : Fin 1) t]
+      exact (PMF.mem_support_map_iff _ _ _).mpr ⟨result, hr, rfl⟩
+    exact JointRegisters.secondWord_serviceState H _ t _ _ hs
+  · change measure.map (outcome choice ∘ Prod.fst) = _
+    rw [← PMF.map_comp, DeviceState.measure_map_fst, PMF.map_comp, readout_congr t s rfl]
+    rfl
 
 /-- Starting with the native ideal OT and scheduler initialization gives the same readout law. -/
 example (H : (Fin x → Bool) → Fin y → Bool) (choice : Bool)
@@ -130,6 +154,8 @@ example (H : (Fin x → Bool) → Fin y → Bool) (choice : Bool)
   rw [PMF.pure_bind]
   change (PMF.pure ()).bind _ = _
   rw [PMF.pure_bind]
-  exact transferFrom H choice ⟨s.density, s.isDensityMatrix, {}⟩
+  let t : JointRegisters z 1 Ref idealOT.State := ⟨s.density, s.isDensityMatrix, {}⟩
+  rw [← readout_congr t s rfl]
+  exact transferFrom H choice t
 
 end CslibFrontierTests.Crypto.UCQuantumTransfer

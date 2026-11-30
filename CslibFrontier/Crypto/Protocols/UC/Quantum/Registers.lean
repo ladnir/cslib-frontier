@@ -68,7 +68,8 @@ variable [DecidableEq Ref]
 
 /-- Interpret a device word with the first controller active. Its reference is the entire
 second register together with the external reference. -/
-noncomputable def firstWord (H : (Fin u → Bool) → Fin v → Bool) (q : DeviceOperation × List Bool)
+@[expose] noncomputable def firstWord (H : (Fin u → Bool) → Fin v → Bool)
+    (q : DeviceOperation × List Bool)
     (s : JointRegisters z a Ref State) : PMF (List Bool × JointRegisters z a Ref State) :=
   deviceWordHandler H
     (fun (q : Empty × List Bool) (_ : State) => (q.1.elim : PMF ((Fin 0 → Bool) × State)))
@@ -76,9 +77,35 @@ noncomputable def firstWord (H : (Fin u → Bool) → Fin v → Bool) (q : Devic
 
 /-- Interpret a device word with the second controller active, returning every conditional state
 in the original register order. -/
-noncomputable def secondWord (H : (Fin u → Bool) → Fin v → Bool) (q : DeviceOperation × List Bool)
+@[expose] noncomputable def secondWord (H : (Fin u → Bool) → Fin v → Bool)
+    (q : DeviceOperation × List Bool)
     (s : JointRegisters z a Ref State) : PMF (List Bool × JointRegisters z a Ref State) :=
   (firstWord H q (swap s)).map (fun p => (p.1, swap p.2))
+
+/-- A canonical gate word runs the native instruction on the first register. -/
+theorem firstWord_gate (H : (Fin u → Bool) → Fin v → Bool) (code : PhaseGateCode)
+    (s : JointRegisters z a Ref State) :
+    firstWord H (.gate, encPhaseGateCode code) s = PMF.pure ([], s.instruction H (.gate code)) := by
+  change deviceWordHandler H _ (DeviceRequest.encode (.gate code : DeviceRequest z Empty)) s = _
+  rw [deviceWordHandler_encode, deviceHandler_gate]
+
+/-- A canonical gate word runs on the second register and returns to the original register order. -/
+theorem secondWord_gate (H : (Fin u → Bool) → Fin v → Bool) (code : PhaseGateCode)
+    (s : JointRegisters z a Ref State) :
+    secondWord H (.gate, encPhaseGateCode code) s =
+      PMF.pure ([], swap ((swap s).instruction H (.gate code))) := by
+  rw [secondWord, firstWord_gate, PMF.pure_map]
+
+/-- A coherent query uses the supplied function on the first register. -/
+theorem firstWord_query (H : (Fin u → Bool) → Fin v → Bool) (s : JointRegisters z a Ref State) :
+    firstWord H (.query, []) s = PMF.pure ([], s.instruction H .query) := by
+  change deviceWordHandler H _ (DeviceRequest.encode (.query : DeviceRequest z Empty)) s = _
+  rw [deviceWordHandler_encode, deviceHandler_query]
+
+/-- A coherent query uses the same function on the second register. -/
+theorem secondWord_query (H : (Fin u → Bool) → Fin v → Bool) (s : JointRegisters z a Ref State) :
+    secondWord H (.query, []) s = PMF.pure ([], swap ((swap s).instruction H .query)) := by
+  rw [secondWord, firstWord_query, PMF.pure_map]
 
 theorem firstWord_measure (H : (Fin u → Bool) → Fin v → Bool) (wire : Fin z)
     (s : JointRegisters z a Ref State) :
@@ -93,6 +120,75 @@ theorem secondWord_measure (H : (Fin u → Bool) → Fin v → Bool) (wire : Fin
       ((swap s).measure (fun x => x wire)).map (fun p => ([p.1], swap p.2)) := by
   rw [secondWord, firstWord_measure, PMF.map_comp]
   rfl
+
+/-- A word rejected by the first device's decoder returns an empty reply and preserves the state. -/
+theorem firstWord_of_invalid (H : (Fin u → Bool) → Fin v → Bool) (q : DeviceOperation × List Bool)
+    (h : (DeviceRequest.codec z Empty).decodeQuery (.inl q.1, q.2) = none)
+    (s : JointRegisters z a Ref State) :
+    firstWord H q s = PMF.pure ([], s) :=
+  deviceWordHandler_of_invalid H _ _ h s
+
+/-- A word rejected at the second register's width also leaves the entire state intact. -/
+theorem secondWord_of_invalid (H : (Fin u → Bool) → Fin v → Bool) (q : DeviceOperation × List Bool)
+    (h : (DeviceRequest.codec a Empty).decodeQuery (.inl q.1, q.2) = none)
+    (s : JointRegisters z a Ref State) :
+    secondWord H q s = PMF.pure ([], s) := by
+  simp only [secondWord, firstWord_of_invalid H q h, PMF.pure_map, swap_swap]
+
+private theorem instruction_preserves_state (H : (Fin u → Bool) → Fin v → Bool)
+    (code : OracleGateCode) (s : JointRegisters z a Ref State) :
+    (s.instruction H code).serviceState = s.serviceState := by
+  rw [DeviceState.instruction_apply]
+  split <;> simp
+
+private theorem measure_preserves_state (wire : Fin z) (s : JointRegisters z a Ref State)
+    (bit : Bool) (t : JointRegisters z a Ref State)
+    (ht : (bit, t) ∈ (s.measure (fun x => x wire)).support) :
+    t.serviceState = s.serviceState := by
+  let obs : Bool × JointRegisters z a Ref State → State := fun p => p.2.serviceState
+  have hmap : (s.measure (fun x => x wire)).map obs = PMF.pure s.serviceState := by
+    rw [← PMF.bind_pure_comp]
+    exact (DeviceState.measure_bind (fun x => x wire) s (fun _ t => PMF.pure t.serviceState)).trans
+      ((PMF.bindOnSupport_eq_bind _ (fun _ => PMF.pure s.serviceState)).trans (PMF.bind_const _ _))
+  have hm := (PMF.mem_support_map_iff obs _ t.serviceState).mpr ⟨(bit, t), ht, rfl⟩
+  simpa only [hmap, PMF.mem_support_pure_iff] using hm
+
+/-- Every supported first-register reply retains the endpoint's private classical state. -/
+theorem firstWord_serviceState (H : (Fin u → Bool) → Fin v → Bool)
+    (q : DeviceOperation × List Bool)
+    (s : JointRegisters z a Ref State) (reply : List Bool) (t : JointRegisters z a Ref State)
+    (ht : (reply, t) ∈ (firstWord H q s).support) : t.serviceState = s.serviceState := by
+  cases h : (DeviceRequest.codec z Empty).decodeQuery (.inl q.1, q.2) with
+  | none =>
+    rw [firstWord_of_invalid H q h s, PMF.mem_support_pure_iff] at ht
+    exact congrArg (fun p => p.2.serviceState) ht
+  | some r =>
+    have he := ((DeviceRequest.codec z Empty).decodeQuery_eq_some_iff _ _).mp h
+    rw [DeviceRequest.codec_encodeQuery] at he
+    rw [firstWord, ← he, deviceWordHandler_encode] at ht
+    cases r with
+    | gate code =>
+      rw [deviceHandler_gate, PMF.mem_support_pure_iff] at ht
+      exact (congrArg (fun v => v.2.serviceState) ht).trans (instruction_preserves_state H _ s)
+    | query =>
+      rw [deviceHandler_query, PMF.mem_support_pure_iff] at ht
+      exact (congrArg (fun v => v.2.serviceState) ht).trans (instruction_preserves_state H _ s)
+    | measure wire =>
+      rw [deviceHandler_measure] at ht
+      obtain ⟨⟨b, t'⟩, h', hpair⟩ := (PMF.mem_support_map_iff _ _ _).mp ht
+      cases hpair
+      exact measure_preserves_state wire s b t' h'
+    | service op _ => exact op.elim
+
+/-- Every supported second-register reply retains the same endpoint state. -/
+theorem secondWord_serviceState (H : (Fin u → Bool) → Fin v → Bool)
+    (q : DeviceOperation × List Bool)
+    (s : JointRegisters z a Ref State) (reply : List Bool) (t : JointRegisters z a Ref State)
+    (ht : (reply, t) ∈ (secondWord H q s).support) : t.serviceState = s.serviceState := by
+  rw [secondWord] at ht
+  obtain ⟨⟨word, t'⟩, h', hpair⟩ := (PMF.mem_support_map_iff _ _ _).mp ht
+  cases hpair
+  simpa only [swap_serviceState] using firstWord_serviceState H q (swap s) word t' h'
 
 /-- A word sent to the first controller preserves every averaged joint readout of the second
 controller's register and the external reference, including malformed words. -/

@@ -73,7 +73,7 @@ theorem wordHandler_measure (M : Machine OracleSpec.empty E) (I : WordInterface 
 
 /-- Initialize the endpoint once, run the controller from the supplied joint density matrix,
 and return its observable result. The machine's private state stays behind its interface. -/
-noncomputable def run (M : Machine OracleSpec.empty E) (I : WordInterface E)
+@[expose] noncomputable def run (M : Machine OracleSpec.empty E) (I : WordInterface E)
     (H : (Fin a → Bool) → Fin b → Bool)
     (controller : WordOracleComp (DeviceOperation ⊕ I.Channel) α)
     (ρ : Matrix ((Fin m → Bool) × Ref) ((Fin m → Bool) × Ref) ℂ) (hρ : IsDensityMatrix ρ) :

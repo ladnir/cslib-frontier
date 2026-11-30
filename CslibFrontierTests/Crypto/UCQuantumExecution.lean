@@ -4,6 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Peter Rindal
 -/
 
+module
+-- upstream: local-only (test)
+
 import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.ProgramSemantics
 import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 import CslibFrontier.Crypto.Protocols.UC.QuantumExecution
@@ -11,6 +14,8 @@ import CslibFrontier.Crypto.Protocols.UC.QuantumExecution
 /-! A controller makes a coherent XOR query, measures its target qubit, writes a word of
 length zero or three to a classical mailbox, then reads it back. The word stays correlated with
 the post-measurement quantum state, including any inaccessible reference. -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.UCQuantumExecution
 

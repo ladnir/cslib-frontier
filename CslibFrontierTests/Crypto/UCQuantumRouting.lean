@@ -5,6 +5,7 @@ Authors: Peter Rindal
 -/
 
 module
+-- upstream: local-only (test)
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.SharedOracle
 import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Circuit

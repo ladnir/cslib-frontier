@@ -8418,6 +8418,7 @@ public import CslibFrontier.Probability.Option
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.BitBudget
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Circuit
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.SharedOracleProtocol
 public import CslibFrontier.Algorithms.WordRAM.Karger.Contract
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.GeneralCycle
 public import CslibFrontier.MachineLearning.InductiveInference.Basic

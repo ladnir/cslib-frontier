@@ -5,8 +5,9 @@ Authors: Peter Rindal
 -/
 
 module
+-- upstream: local-only (test)
 
-public import CslibFrontier.Crypto.Protocols.UC.Quantum.SharedOracle
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.SharedOracleProtocol
 
 /-! Both public message paths ask the honest endpoint to read the same address. After an
 adversary activation the reply is still the value of the table sampled at initialization. -/
@@ -90,5 +91,41 @@ theorem sampled_agreement (s : JointRegisters 2 2 Ref Unit) :
   unfold SharedOracle.runRandom
   simp_rw [fixed]
   rfl
+
+abbrev counted : Machine Query (protocolSpec 2 Word Bool Unit Unit) where
+  State := ℕ
+  init := pure 0
+  handle
+    | .inl (_, addr), n => (fun v => (some (v 0), n + 1)) <$> ProbOracleComp.query addr
+    | .inr (), n => pure ((), n)
+
+/-- Direct input to corrupt party zero is refused. Direct input to honest party one and
+adversarial input to party zero each perform the lookup and increment the counter once. -/
+theorem counted_routing (n : ℕ) :
+    let R := SharedOracle.withTable (corruptRouter ({0} : Finset (Fin 2)) counted) H
+    Machine.closeEval ((R.handle (.inl (0, addr))).run n) = PMF.pure (none, n) ∧
+    Machine.closeEval ((R.handle (.inl (1, addr))).run n) =
+      PMF.pure (some (H addr 0), n + 1) ∧
+    Machine.closeEval ((R.handle (.inr (.inl (0, addr)))).run n) =
+      PMF.pure (.inl (some (H addr 0)), n + 1) := by
+  dsimp only
+  have h₀ : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) := by decide
+  have h₁ : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
+  constructor
+  · erw [SharedOracle.withTable_handle, corruptRouter_handle_inl_of_mem _ _ h₀]
+    rfl
+  constructor
+  · erw [SharedOracle.withTable_handle, corruptRouter_handle_inl_of_notMem _ _ h₁]
+    change (((fun v : Word => (some (v 0), n + 1)) <$>
+      ProbOracleComp.query (spec := Query) addr).run _).eval = _
+    rw [ProbOracleComp.run_map, ProbOracleComp.run_query]
+    rfl
+  · erw [SharedOracle.withTable_handle, corruptRouter_handle_inr_inl_of_mem _ _ h₀, StateT.run_map]
+    rw [ProbOracleComp.run_map]
+    change ((fun p : Option Bool × ℕ => (Sum.inl p.1, p.2)) <$>
+      (((fun v : Word => (some (v 0), n + 1)) <$>
+        ProbOracleComp.query (spec := Query) addr).run _)).eval = _
+    rw [ProbOracleComp.run_map, ProbOracleComp.run_query]
+    rfl
 
 end CslibFrontierTests.Crypto.UCQuantumSharedOracle

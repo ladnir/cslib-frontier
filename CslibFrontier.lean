@@ -9234,6 +9234,7 @@ public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Compress
 public import CslibFrontier.GameTheory.Strategic.Universality.DattaThree
 public import CslibFrontier.Algorithms.Lean.Huffman.Alphabetic.GarsiaWachs
 public import CslibFrontier.Foundations.Geometry.SegmentSign
+public import CslibFrontier.Crypto.Protocols.UC.QuantumExecution
 public import CslibFrontier.Foundations.Data.Nat.Choose.PrimePowerDvd
 public import CslibFrontier.Foundations.Data.BitString.PadBlocks
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.Reorient

@@ -331,6 +331,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.WireExponent
 public import CslibFrontier.DataStructure.BPlusTree.Basic
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Spec
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.QuotientTraceEvaluation
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Registers
 public import CslibFrontier.Probability.PlantedClique.Recovery
 public import CslibFrontier.Computability.DecisionTree.Leaves
 public import CslibFrontier.Computability.Complexity.Reduction.Levin
@@ -3500,6 +3501,7 @@ public import CslibFrontier.Algorithms.WordRAM.TwoSAT.Programs
 public import CslibFrontier.Computability.Complexity.Problems.USTCON
 public import CslibFrontier.DataStructure.Rope.WordRAM.ToList
 public import CslibFrontier.Foundations.ModelTheory.Basic
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.ClassicalMessages
 public import CslibFrontier.Computability.WordRAM.PreservesMask
 public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple.Power
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Buffer
@@ -4205,6 +4207,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.Projection
 public import CslibFrontier.Computability.Complexity.FineGrained.SharpThreeOccurrenceReduction
 public import CslibFrontier.Algorithms.PolynomialArithmetic.FastHalfGCD
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.Range
+public import CslibFrontier.Crypto.Protocols.UC.Machine.RunWith
 public import CslibFrontier.Probability.PMF.UniformBridge
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Units
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Instances
@@ -4609,6 +4612,7 @@ public import CslibFrontier.Algorithms.Lean.CDCL.Watch
 public import CslibFrontier.Foundations.Analysis.Lattice.Fourier
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.VisitScheduleCircuits
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.ClassicalCompatibility
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledFirstCoefficient
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NestedLoop
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Program

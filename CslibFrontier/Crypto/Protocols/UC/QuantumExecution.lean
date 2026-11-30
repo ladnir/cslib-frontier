@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Handler
 public import CslibFrontier.Crypto.Protocols.UC.WordInterface
+import CslibFrontier.Crypto.Protocols.UC.Machine.RunWith
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 
@@ -101,20 +102,6 @@ theorem runWith_classicalOnly (M : Machine OracleSpec.empty E) (I : WordInterfac
       DeviceState m Ref M.State)) (fun ⟨c, w⟩ t => by rw [ProbOracleComp.runWith_query]; rfl)
     p s.serviceState
 
-private theorem runWith_closeHandle (M : Machine OracleSpec.empty E) (p : ProbOracleComp E α)
-    (s : M.State) :
-    ProbOracleComp.runWith (fun q t => Machine.closeEval ((M.handle q).run t)) p s =
-      Machine.closeEval (M.runFrom p s) := by
-  induction p using ProbOracleComp.induction generalizing s with
-  | pure x => simp
-  | sample_bind k cont ih =>
-    simp only [ProbOracleComp.runWith_sample_bind, Machine.runFrom_bind, Machine.runFrom_sample,
-      Machine.closeEval_bind, Machine.closeEval_map, Machine.closeEval_sample, PMF.bind_map,
-      Function.comp_def, ih]
-  | query_bind q cont ih =>
-    simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, Machine.runFrom_bind,
-      Machine.runFrom_query, Machine.closeEval_bind, ih]
-
 private theorem run_classicalOnly_of_runWith_eq (M : Machine OracleSpec.empty E)
     (I : WordInterface E) (H : (Fin a → Bool) → Fin b → Bool)
     (word : WordOracleComp I.Channel α) (typed : ProbOracleComp E α)
@@ -124,7 +111,8 @@ private theorem run_classicalOnly_of_runWith_eq (M : Machine OracleSpec.empty E)
     (ρ : Matrix ((Fin m → Bool) × Ref) ((Fin m → Bool) × Ref) ℂ) (hρ : IsDensityMatrix ρ) :
     run M I H (classicalOnly word) ρ hρ = (M.run typed).eval := by
   change _ = Machine.closeEval (M.link typed)
-  simp only [run, runWith_classicalOnly, h, runWith_closeHandle, PMF.map_comp, Function.comp_def,
+  simp only [run, runWith_classicalOnly, h, Machine.runWith_closeHandle, PMF.map_comp,
+    Function.comp_def,
     Machine.link, Machine.closeEval_bind, Machine.closeEval_sample, Machine.closeEval_map]
 
 /-- With arbitrary classical word calls and arbitrary reply lengths, the controller's output

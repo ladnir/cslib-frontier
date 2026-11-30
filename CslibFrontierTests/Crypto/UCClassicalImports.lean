@@ -13,6 +13,7 @@ import Lean.Elab.Command
 open Lean Elab Command in
 run_cmd do
   for name in (← getEnv).header.moduleNames do
-    if (`CslibFrontier.Crypto.Protocols.UC.QuantumExecution).isPrefixOf name ||
+    if (`CslibFrontier.Crypto.Protocols.UC.Quantum).isPrefixOf name ||
+        (`CslibFrontier.Crypto.Protocols.UC.QuantumExecution).isPrefixOf name ||
         (`CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller).isPrefixOf name then
       throwError "classical UC imports the quantum execution dependency {name}"

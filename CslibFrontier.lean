@@ -332,6 +332,11 @@ public import CslibFrontier.DataStructure.BPlusTree.Basic
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Spec
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.QuotientTraceEvaluation
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Registers
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Device
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Functionality
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Execution
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Embedding
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Security
 public import CslibFrontier.Probability.PlantedClique.Recovery
 public import CslibFrontier.Computability.DecisionTree.Leaves
 public import CslibFrontier.Computability.Complexity.Reduction.Levin

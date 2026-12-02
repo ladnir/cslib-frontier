@@ -27,10 +27,12 @@ A quantum port of another machine is called with a query together with wires of 
 lent for the duration of the call (`QCall`). The lent wires may depend on the query: a call of
 the query `q` lends `L q` wires. The callee acts on them as its own wires `L q`.
 
-A quantum actor is an ordinary `Machine` (or program) importing `QPorts W L Q`. Running it on
-other wires is `comp` with the stateless `relabel` machine. The only interpreter is the existing
+A quantum machine (`QMachine`, in `Quantum/Machine.lean`) is a `Machine` whose activations import
+`QPorts W L Q`. Renaming the wires of a program is `relabelDevice` (for device programs) or
+`relabel` (for programs that also call ports). The only interpreter is the existing
 `ProbOracleComp.runWith`, against the device handler `qHandler`, which reuses the native
-`DeviceState.evolve` (with `place`) and `DeviceState.measure`.
+`DeviceState.evolve` (with `place`) and `DeviceState.measure`. Machine registers start in `|0⟩`:
+`zeroExtend` appends fresh wires to a state.
 
 The device laws rest on one principle: a map of device states that acts on the joint density
 matrix by a trace-preserving map `Φ`, commuting with the active-register unitaries and with the
@@ -52,6 +54,7 @@ these ports therefore bound calls, not time: they are query- and call-bounded no
 * `qHandler`, `jointHandler`: the device handlers over `DeviceState`.
 * `QInit.reindex`, `QInit.Off`, `QInit.wireSplit`: moving wires between a register and its
   reference.
+* `embedMatrix`, `zeroIndex`, `zeroExtend`, `noWires`: fresh wires in state `|0⟩`.
 
 ## Main results
 
@@ -60,6 +63,7 @@ these ports therefore bound calls, not time: they are query- and call-bounded no
 * `runWith_relabelDevice`: the same for whole device programs.
 * `runWith_reference`: the output law of a device program depends only on the reduced state of
   the wires (and the service state), not on the reference.
+* `embedMatrix_isometry`, `zeroIndex_injective`: appending fresh wires is an isometry.
 -/
 
 public section
@@ -96,8 +100,9 @@ structure QOp (W : Type) : Type where
 /-- The device port of a register with wires `W`. -/
 abbrev QDevice (W : Type) : QOp W → Type := fun op => op.action.Reply
 
-/-- Rename the wires of an operation. The reply type is unchanged definitionally. -/
-@[expose] def QOp.map {W W' : Type} (f : W ↪ W') (op : QOp W) : QOp W' :=
+/-- Rename the wires of an operation. The reply type is unchanged definitionally, and the
+definition is reducible, so `QDevice W' (op.map f)` and `QDevice W op` unify. -/
+@[expose, reducible] def QOp.map {W W' : Type} (f : W ↪ W') (op : QOp W) : QOp W' :=
   ⟨op.arity, op.wires.trans f, op.action⟩
 
 /-- The caller's view of a quantum port `Q` whose call of the query `q` lends `L q` wires: a query
@@ -461,5 +466,42 @@ theorem runWith_reference {N : ℕ} {R₁ R₂ σ α : Type} [Fintype R₁] [Dec
       rw [hρ]
     · exact hσ
   rw [hred]
+
+/-! ### Fresh wires in state `|0⟩` -/
+
+/-- The `0/1` matrix sending the basis vector of `x` to that of `f x`. -/
+@[expose] def embedMatrix {X Y : Type} [DecidableEq Y] (f : X → Y) : Matrix Y X ℂ :=
+  fun y x => if y = f x then 1 else 0
+
+open Matrix in
+/-- The matrix of an injective map is an isometry. -/
+theorem embedMatrix_isometry {X Y : Type} [Fintype Y] [DecidableEq X] [DecidableEq Y]
+    {f : X → Y} (hf : Function.Injective f) : (embedMatrix f)ᴴ * embedMatrix f = 1 := by
+  ext x x'
+  simp only [embedMatrix, Matrix.mul_apply, Matrix.conjTranspose_apply, Matrix.one_apply,
+    apply_ite star, star_one, star_zero, ite_mul, one_mul, zero_mul]
+  simp [hf.eq_iff]
+
+/-- Append `b` wires in state `0` to a basis index. -/
+@[expose] def zeroIndex {a : ℕ} (b : ℕ) (x : Fin a → Bool) : Fin (a + b) → Bool :=
+  Fin.append x fun _ => false
+
+/-- Appending wires in state `0` is injective. -/
+theorem zeroIndex_injective {a : ℕ} (b : ℕ) : Function.Injective (zeroIndex (a := a) b) :=
+  fun x y h => funext fun i => by simpa [zeroIndex] using congrFun h (Fin.castAdd b i)
+
+/-- `ρ ⊗ |0^b⟩⟨0^b|`: the state `ρ` of `a` wires, with `b` fresh wires in state `|0⟩` after them,
+as the conjugation of `ρ` by the isometry `zeroIndex b`. Machine registers start this way. -/
+@[expose] noncomputable def zeroExtend {a : ℕ} {Ref : Type} [Fintype Ref] [DecidableEq Ref]
+    (ρ : DeviceState a Ref Unit) (b : ℕ) : DeviceState (a + b) Ref Unit where
+  density := densityConj (embedMatrix (Prod.map (zeroIndex b) (id : Ref → Ref))) ρ.density
+  isDensityMatrix := ρ.isDensityMatrix.densityConj
+    (embedMatrix_isometry ((zeroIndex_injective b).prodMap Function.injective_id))
+  serviceState := ()
+
+/-- The state of no wires, with the trivial reference: the initial state of an environment that
+has no wires. -/
+@[expose] noncomputable def noWires : DeviceState 0 Unit Unit :=
+  ⟨1, ⟨Matrix.PosSemidef.one, by simp [Matrix.trace_one]⟩, ()⟩
 
 end Cslib.Crypto.Protocols.UC.Quantum

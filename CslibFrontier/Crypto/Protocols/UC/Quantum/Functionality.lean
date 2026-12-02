@@ -8,40 +8,38 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Device
-public import CslibFrontier.Crypto.Protocols.UC.Execution
+public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
 
 /-!
-# Classical-state functionalities with a quantum port, and simulator shims
+# Functionalities with a quantum port, and simulator shims
 
-A hybrid functionality `QFunctionality Ih L Q` has classical state, a classical port `Ih` for the
-honest parties, and a quantum port `Q` whose call of `q` lends `L q` wires of the caller. On a
-quantum call it runs a classical program over the device of the lent wires, chosen by its state and
-reading its own measurement outcomes. A random oracle (defined outside cslib) is an instance; the
-lending depends on the query, so an oracle with inputs of several sizes, or several hybrids as a
-sum, fit the same shape.
+A functionality with a quantum port, `QFunctionality Ih L Q`, has classical state, a classical
+port `Ih` for the honest parties, and a quantum port `Q` whose call of `q` lends `L q` wires of the
+caller. On a quantum call it runs a classical program over the device of the lent wires, chosen by
+its state and reading its own measurement outcomes. A random oracle (defined outside cslib) is an
+instance; the lending depends on the query, so an oracle with inputs of several sizes, or several
+such functionalities as a sum, fit the same shape. A protocol calling its classical port is a
+`GlobalProtocol n In Out NetQ NetR Ih`, cslib's type of protocols with imports.
 
 `implementPorts` is the machine a simulator puts behind the adversary it runs: it implements all
 of the adversary's ports, sharing one classical state between its simulated quantum port and its
-simulated network port.
+simulated network port. Both handlers may use the simulator's device, its own quantum port and its
+own network port, and the quantum handler also receives the wires the call lends.
 
 ## Main definitions
 
 * `QFunctionality`, `QFunctionality.serve`, `QFunctionality.classical`, `QFunctionality.none`.
 * `implementPorts`: one machine implementing another's quantum and classical ports.
-* `closeWith`: a hybrid-model protocol closed by the hybrid's classical port.
 
 ## Main results
 
-* `QFunctionality.serve_device`, `serve_quantum`, `serve_classical`: unfolding laws of `serve`.
-
-The statements below are fixed here; their proofs are open obligations.
-
-* `CorruptRouterComp`: corruption routing commutes with composing a protocol with its hybrids.
-* `RelabelComp`: relabelling along `f`, then `g`, intertwines with relabelling along
+* `QFunctionality.serve_device`, `QFunctionality.serve_quantum`,
+  `QFunctionality.serve_classical`: unfolding laws of `serve`.
+* `relabel_comp`: relabelling along `f`, then `g`, intertwines with relabelling along
   `f.trans g`.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Protocols.UC.Quantum
 
@@ -50,11 +48,11 @@ open scoped ComplexOrder
 
 variable {ιQ ιJ : Type} {W : Type} {L : ιQ → Type} {Q : ιQ → Type} {J : ιJ → Type}
 
-/-! ### Hybrid functionalities -/
+/-! ### Functionalities with a quantum port -/
 
-/-- A functionality with classical state. Its classical port `Ih` is called by honest parties; its
-quantum port `Q` acts on the `L q` wires each call of `q` lends, with operations chosen by its
-state. A random oracle is an instance (defined outside cslib). -/
+/-- A functionality with a quantum port and classical state. Its classical port `Ih` is called by
+honest parties; its quantum port `Q` acts on the `L q` wires each call of `q` lends, with
+operations chosen by its state. A random oracle is an instance (defined outside cslib). -/
 structure QFunctionality {ιh : Type} (Ih : ιh → Type) (L : ιQ → Type) (Q : ιQ → Type) :
     Type 1 where
   /-- Classical state. -/
@@ -73,7 +71,8 @@ variable {ιh : Type} {Ih : ιh → Type}
 /-- Implement the functionality's ports for callers with wires `W`. A quantum call of `q` lending
 `e : L q ↪ W` runs `onQuantum q` with its operations on `L q` sent to `e`. The callers' own
 device calls pass through. -/
-def serve (G : QFunctionality Ih L Q) (W : Type) : Machine (QDevice W) (QPorts W L Q ⊕ₒ Ih) where
+@[expose] def serve (G : QFunctionality Ih L Q) (W : Type) :
+    Machine (QDevice W) (QPorts W L Q ⊕ₒ Ih) where
   State := G.State
   init := G.init
   handle
@@ -100,13 +99,13 @@ theorem serve_classical (G : QFunctionality Ih L Q) (W : Type) (c : ιh) (s : G.
   rfl
 
 /-- The classical port alone, as a closed classical machine. -/
-def classical (G : QFunctionality Ih L Q) : Machine OracleSpec.empty Ih where
+@[expose] def classical (G : QFunctionality Ih L Q) : Machine OracleSpec.empty Ih where
   State := G.State
   init := G.init
   handle c := fun s => ProbOracleComp.sample ((G.onClassical c).run s)
 
-/-- No hybrid functionality. -/
-def none : QFunctionality OracleSpec.empty (fun _ : Empty => Empty) OracleSpec.empty where
+/-- No functionality: no classical port and no quantum port. -/
+@[expose] def none : QFunctionality OracleSpec.empty (fun _ : Empty => Empty) OracleSpec.empty where
   State := PUnit
   init := pure PUnit.unit
   onClassical q := q.elim
@@ -117,39 +116,26 @@ end QFunctionality
 /-! ### Implementing another machine's ports -/
 
 /-- One machine implementing another's ports, as a simulator does for the adversary it runs.
-A quantum call of `q` lending `e` runs `onQuantum q` on the lent wires (a simulated oracle, for
-instance); a classical call runs `onClassical`, which may use the implementer's device and its own
-classical ports `J'` (a simulated network port). Device calls pass through. All three share the
-state `St`. The implementer's own quantum port `Q'` is unused; a pass-through port is
-`relabel`. -/
-def implementPorts {ιQ' ιJ' : Type} {L' : ιQ' → Type} {Q' : ιQ' → Type} {J' : ιJ' → Type}
-    {St : Type} (init : ProbComp St)
-    (onQuantum : (q : ιQ) → StateT St (ProbOracleComp (QDevice (L q))) (Q q))
-    (onClassical : (j : ιJ) → StateT St (ProbOracleComp (QDevice W ⊕ₒ J')) (J j)) :
+A quantum call of `q` lending `e : L q ↪ W` runs `onQuantum q e`, and a classical call of `j` runs
+`onClassical j`; device calls pass through. Both handlers share the state `St` and may call the
+implementer's device on any of its wires `W` (the lent wires `e` among them), its own quantum port
+`Q'` and its classical ports `J'` (a network port). So a quantum call may be answered on the lent
+wires (a simulated oracle), forwarded to the implementer's own quantum port with the lent wires
+(`.inl (.inr ⟨q', e'⟩)` with `e'` built from `e`), or both, depending on the query. -/
+@[expose] def implementPorts {ιQ' ιJ' : Type} {L' : ιQ' → Type} {Q' : ιQ' → Type}
+    {J' : ιJ' → Type} {St : Type} (init : ProbComp St)
+    (onQuantum : (q : ιQ) → (L q ↪ W) → StateT St (ProbOracleComp (QPorts W L' Q' ⊕ₒ J')) (Q q))
+    (onClassical : (j : ιJ) → StateT St (ProbOracleComp (QPorts W L' Q' ⊕ₒ J')) (J j)) :
     Machine (QPorts W L' Q' ⊕ₒ J') (QPorts W L Q ⊕ₒ J) where
   State := St
   init := init
   handle
     | .inl (.inl op) =>
         StateT.lift (ProbOracleComp.query (spec := QPorts W L' Q' ⊕ₒ J') (.inl (.inl op)))
-    | .inl (.inr ⟨q, e⟩) => fun s => ProbOracleComp.simulate
-        (fun (op : QOp (L q)) =>
-          ProbOracleComp.query (spec := QPorts W L' Q' ⊕ₒ J') (.inl (.inl (op.map e))))
-        ((onQuantum q).run s)
-    | .inr j => fun s => ProbOracleComp.simulate
-        (fun (c : QOp W ⊕ ιJ') => match c with
-          | .inl op => ProbOracleComp.query (spec := QPorts W L' Q' ⊕ₒ J') (.inl (.inl op))
-          | .inr c => ProbOracleComp.query (spec := QPorts W L' Q' ⊕ₒ J') (.inr c))
-        ((onClassical j).run s)
+    | .inl (.inr ⟨q, e⟩) => onQuantum q e
+    | .inr j => onClassical j
 
-/-- A protocol in the hybrid model of `G`, closed by `G`'s classical port: the classical protocol
-that honest parties run when nobody uses the quantum port. -/
-def closeWith {ιh ιG : Type} {Ih : ιh → Type} {LG : ιG → Type} {QG : ιG → Type} {n : ℕ}
-    {In Out NetQ NetR : Type} (π : OpenProtocol Ih n In Out NetQ NetR)
-    (G : ℕ → QFunctionality Ih LG QG) : Protocol n In Out NetQ NetR :=
-  fun κ C => (π κ C).comp (G κ).classical
-
-/-! ### Shape check: a random-oracle-like hybrid
+/-! ### Shape check: a random-oracle-like functionality
 
 Not exported; the random oracle itself is defined outside cslib. This only checks that a
 classical-state functionality with one quantum query port is expressible. -/
@@ -166,27 +152,17 @@ noncomputable example (x y : ℕ) (H₀ : (Fin x → Bool) → Fin y → Bool) :
         ⟨g.arity, g.wires, .unitary g.gate⟩
       pure ((), H) }
 
-/-! ### Open obligations
+/-! ### Relabelling twice -/
 
-The statements are fixed. Each `Prop` below is proved by the theorem of the same name in
-lower camel case, proved in `CslibFrontier.Crypto.Protocols.UC.Quantum.Laws`. -/
-
-/-- Statement of `corruptRouter_comp`: static-corruption routing commutes with composing a
-protocol with the machine answering its imports (its hybrids). -/
-def CorruptRouterComp : Prop :=
-  ∀ {n : ℕ} {In Out NetQ NetR : Type} {ιI ιJ : Type} {I : ιI → Type} {J : ιJ → Type}
-    (C : Finset (Fin n)) (M : Machine J (protocolSpec n In Out NetQ NetR)) (P : Machine I J),
-    corruptRouter C (M.comp P) = (corruptRouter C M).comp P
-
-/-- Statement of `relabel_comp`: relabelling along `f`, then along `g`, intertwines with
-relabelling along `f.trans g` (the hypothesis of `Machine.runFrom_map_state`), so the two have the
-same law in every context. -/
-def RelabelComp : Prop :=
-  ∀ {W W' W'' ιQ ιJ : Type} {L : ιQ → Type} {Q : ιQ → Type} {J : ιJ → Type}
+/-- Relabelling along `f`, then along `g`, intertwines with relabelling along `f.trans g` (the
+hypothesis of `Machine.runFrom_map_state`), so the two have the same law in every context. -/
+theorem relabel_comp {W W' W'' ιQ ιJ : Type} {L : ιQ → Type} {Q : ιQ → Type} {J : ιJ → Type}
     (f : W ↪ W') (g : W' ↪ W'') (q : (QOp W ⊕ (Σ i, L i ↪ W)) ⊕ ιJ)
-    (s : ((relabel (L := L) (Q := Q) (J := J) f).comp (relabel g)).State),
+    (s : ((relabel (L := L) (Q := Q) (J := J) f).comp (relabel g)).State) :
     ((relabel (L := L) (Q := Q) (J := J) (f.trans g)).handle q).run PUnit.unit =
       Prod.map _root_.id (fun _ => PUnit.unit) <$>
-        (((relabel (L := L) (Q := Q) (J := J) f).comp (relabel g)).handle q).run s
+        (((relabel (L := L) (Q := Q) (J := J) f).comp (relabel g)).handle q).run s := by
+  rcases s with ⟨⟨⟩, ⟨⟩⟩
+  rcases q with (op | ⟨i, e⟩) | j <;> rfl
 
 end Cslib.Crypto.Protocols.UC.Quantum

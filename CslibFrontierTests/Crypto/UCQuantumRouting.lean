@@ -7,7 +7,7 @@ Authors: Peter Rindal
 module
 -- upstream: local-only (test)
 
-public import CslibFrontier.Crypto.Protocols.UC.Quantum.Laws
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Security
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Circuit
 
 /-!

@@ -143,15 +143,10 @@ abbrev queryNet {NetQ NetR : Type} (q : NetQ) : ProbOracleComp (netSpec NetQ Net
 
 /-! ### Participants -/
 
-/-- An `n`-party protocol whose machine may query the import specification `I` at each security
-parameter and static corruption set. Its party and network ports agree with a closed protocol's. -/
-abbrev OpenProtocol {ι : Type} (I : ι → Type) (n : ℕ) (In Out NetQ NetR : Type) : Type 1 :=
-  ℕ → Finset (Fin n) → Machine I (protocolSpec n In Out NetQ NetR)
-
 /-- An `n`-party protocol: a closed machine with a party port and a network port for every security
 parameter and set of corrupted parties. -/
 abbrev Protocol (n : ℕ) (In Out NetQ NetR : Type) : Type 1 :=
-  OpenProtocol OracleSpec.empty n In Out NetQ NetR
+  ℕ → Finset (Fin n) → Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR)
 
 /-- An `n`-party ideal functionality: a trusted machine with private state, which answers party
 inputs and the simulator's backdoor queries. -/
@@ -206,7 +201,7 @@ abbrev ExecAdversary (n : ℕ) (In Out NetQ NetR AdvQ AdvR : Type) : Type 1 :=
 
 section Execution
 
-variable {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type} {ι : Type} {I : ι → Type}
+variable {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
 
 /-- Network-side static-corruption routing over a monad `m`: an adversary-routed input
 `.inl (i, x)` reaches `onIn i x` only when `i ∈ C` (returning `.inl none` otherwise), and a
@@ -244,11 +239,11 @@ step. -/
 
 /-- Static-corruption routing. The environment's input `(i, x)` reaches party `i` only when `i` is
 honest; the adversary's `.inl (i, x)` reaches party `i` only when `i` is corrupted; every other
-network query of the adversary is forwarded to the protocol. The router preserves the protocol's
-import specification `I`. -/
+network query of the adversary is forwarded to the protocol. -/
 @[expose] def corruptRouter (C : Finset (Fin n))
-    (P : Machine I (protocolSpec n In Out NetQ NetR)) :
-    Machine I (protocolSpec n In Out (RoutedNetQ n In NetQ) (RoutedNetR Out NetR)) where
+    (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR)) :
+    Machine OracleSpec.empty
+      (protocolSpec n In Out (RoutedNetQ n In NetQ) (RoutedNetR Out NetR)) where
   State := P.State
   init := P.init
   handle
@@ -258,7 +253,7 @@ import specification `I`. -/
 /-- Library infrastructure (no cited result): on an honest party query (`i ∉ C`), `corruptRouter`
 forwards the activation to `P`. -/
 @[simp] theorem corruptRouter_handle_inl_of_notMem (C : Finset (Fin n))
-    (P : Machine I (protocolSpec n In Out NetQ NetR))
+    (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
     {i : Fin n} (hi : i ∉ C) (x : In) :
     (corruptRouter C P).handle (.inl (i, x)) = P.handle (.inl (i, x)) := by
   simp only [corruptRouter, hi, ↓reduceIte]
@@ -266,7 +261,7 @@ forwards the activation to `P`. -/
 /-- Library infrastructure (no cited result): on a corrupted party query (`i ∈ C`),
 `corruptRouter` returns `none` without changing `P`'s state. -/
 @[simp] theorem corruptRouter_handle_inl_of_mem (C : Finset (Fin n))
-    (P : Machine I (protocolSpec n In Out NetQ NetR))
+    (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
     {i : Fin n} (hi : i ∈ C) (x : In) :
     (corruptRouter C P).handle (.inl (i, x)) = pure none := by
   simp only [corruptRouter, hi, ↓reduceIte]
@@ -275,7 +270,7 @@ forwards the activation to `P`. -/
 /-- Library infrastructure (no cited result): on an adversary-routed query to a corrupted party
 (`i ∈ C`), `corruptRouter` forwards to `P`'s party port and wraps the reply in `Sum.inl`. -/
 @[simp] theorem corruptRouter_handle_inr_inl_of_mem (C : Finset (Fin n))
-    (P : Machine I (protocolSpec n In Out NetQ NetR))
+    (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
     {i : Fin n} (hi : i ∈ C) (x : In) :
     (corruptRouter C P).handle (.inr (.inl (i, x))) = Sum.inl <$> P.handle (.inl (i, x)) := by
   simp only [corruptRouter, routeNet, hi, ↓reduceIte]
@@ -283,7 +278,7 @@ forwards the activation to `P`. -/
 /-- Library infrastructure (no cited result): on an adversary-routed query to an honest party
 (`i ∉ C`), `corruptRouter` returns `.inl none` without changing `P`'s state. -/
 @[simp] theorem corruptRouter_handle_inr_inl_of_notMem (C : Finset (Fin n))
-    (P : Machine I (protocolSpec n In Out NetQ NetR))
+    (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
     {i : Fin n} (hi : i ∉ C) (x : In) :
     (corruptRouter C P).handle (.inr (.inl (i, x))) = pure (.inl none) := by
   simp only [corruptRouter, routeNet, hi, ↓reduceIte]
@@ -292,14 +287,14 @@ forwards the activation to `P`. -/
 /-- Library infrastructure (no cited result): on a network query `.inr q`, `corruptRouter` forwards
 to `P`'s network port and wraps the reply in `Sum.inr`. -/
 @[simp] theorem corruptRouter_handle_inr_inr (C : Finset (Fin n))
-    (P : Machine I (protocolSpec n In Out NetQ NetR))
+    (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
     (q : NetQ) :
     (corruptRouter C P).handle (.inr (.inr q)) = Sum.inr <$> P.handle (.inr q) := rfl
 
 /-- Intertwining two protocol machines intertwines their `corruptRouter` wrappers for any static
 corruption set `C`. -/
 theorem handle_corruptRouter_map_state (C : Finset (Fin n))
-    (P₁ P₂ : Machine I (protocolSpec n In Out NetQ NetR))
+    (P₁ P₂ : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
     (f : P₂.State → P₁.State)
     (h : ∀ q s, (P₁.handle q).run (f s) = Prod.map _root_.id f <$> (P₂.handle q).run s)
     (q : (Fin n × In) ⊕ RoutedNetQ n In NetQ) (s : P₂.State) :

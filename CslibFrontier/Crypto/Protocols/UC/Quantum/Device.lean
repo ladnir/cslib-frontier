@@ -12,6 +12,9 @@ public import CslibFrontier.Computability.Circuit.Quantum.Basic
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Handler
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
+import CslibFrontier.Foundations.Quantum.DensityMatrix.PartialTracePairing
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 
 /-!
 # Quantum devices and quantum ports
@@ -29,6 +32,15 @@ other wires is `comp` with the stateless `relabel` machine. The only interpreter
 `ProbOracleComp.runWith`, against the device handler `qHandler`, which reuses the native
 `DeviceState.evolve` (with `place`) and `DeviceState.measure`.
 
+The device laws rest on one principle: a map of device states that acts on the joint density
+matrix by a trace-preserving map `Φ`, commuting with the active-register unitaries and with the
+classical readout branches, commutes with the device handler. Two such maps are used: moving the
+wires off an embedding into the reference (`QInit.reindex` along `QInit.wireSplit`), and
+replacing the reference by `Unit`, keeping only the reduced state of the active register. The
+device semantics is used only through the public laws `DeviceState.evolve_density`,
+`DeviceState.evolve_serviceState`, `DeviceState.measure_bind`, `place_apply` and
+`map_measureDensity_basis_apply`.
+
 **Cost model.** Every device operation is one call, whatever its unitary. The budgets built on
 these ports therefore bound calls, not time: they are query- and call-bounded notions.
 
@@ -43,16 +55,14 @@ these ports therefore bound calls, not time: they are query- and call-bounded no
 
 ## Main results
 
-The statements below are fixed here; their proofs are open obligations.
-
-* `QHandlerMap`: device naturality, an operation on the wires `ι` of a register is the same
+* `qHandler_map`: device naturality, an operation on the wires `ι` of a register is the same
   operation on those wires with the other wires moved into the reference.
-* `RunWithRelabelDevice`: the same for whole device programs.
-* `RunWithReference`: the output law of a device program depends only on the reduced state of
+* `runWith_relabelDevice`: the same for whole device programs.
+* `runWith_reference`: the output law of a device program depends only on the reduced state of
   the wires (and the service state), not on the reference.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Protocols.UC.Quantum
 
@@ -70,7 +80,7 @@ inductive QAction (k : ℕ) : Type where
   | measure
 
 /-- A unitary returns nothing; a measurement returns its `k` outcome bits. -/
-def QAction.Reply {k : ℕ} : QAction k → Type
+@[expose] def QAction.Reply {k : ℕ} : QAction k → Type
   | .unitary _ => Unit
   | .measure => Fin k → Bool
 
@@ -87,7 +97,7 @@ structure QOp (W : Type) : Type where
 abbrev QDevice (W : Type) : QOp W → Type := fun op => op.action.Reply
 
 /-- Rename the wires of an operation. The reply type is unchanged definitionally. -/
-def QOp.map {W W' : Type} (f : W ↪ W') (op : QOp W) : QOp W' :=
+@[expose] def QOp.map {W W' : Type} (f : W ↪ W') (op : QOp W) : QOp W' :=
   ⟨op.arity, op.wires.trans f, op.action⟩
 
 /-- The caller's view of a quantum port `Q` whose call of the query `q` lends `L q` wires: a query
@@ -105,7 +115,7 @@ variable {ιQ ιJ : Type} {W W' : Type} {L : ιQ → Type} {Q : ιQ → Type} {J
 
 /-- The stateless machine running an actor's quantum ports on the wires `f` of a larger register.
 Lent wires are renamed with the device. Classical ports `J` pass through unchanged. -/
-def relabel (f : W ↪ W') : Machine (QPorts W' L Q ⊕ₒ J) (QPorts W L Q ⊕ₒ J) where
+@[expose] def relabel (f : W ↪ W') : Machine (QPorts W' L Q ⊕ₒ J) (QPorts W L Q ⊕ₒ J) where
   State := PUnit
   init := pure PUnit.unit
   handle
@@ -116,7 +126,7 @@ def relabel (f : W ↪ W') : Machine (QPorts W' L Q ⊕ₒ J) (QPorts W L Q ⊕�
     | .inr j => StateT.lift (ProbOracleComp.query (spec := QPorts W' L Q ⊕ₒ J) (.inr j))
 
 /-- Rename the device calls of a program that uses only a device. -/
-def relabelDevice {α : Type} (f : W ↪ W') (p : ProbOracleComp (QDevice W) α) :
+@[expose] def relabelDevice {α : Type} (f : W ↪ W') (p : ProbOracleComp (QDevice W) α) :
     ProbOracleComp (QDevice W') α :=
   ProbOracleComp.simulate
     (fun (op : QOp W) => ProbOracleComp.query (spec := QDevice W') (op.map f)) p
@@ -125,13 +135,13 @@ def relabelDevice {α : Type} (f : W ↪ W') (p : ProbOracleComp (QDevice W) α)
 
 /-- The device handler of an `N`-wire register entangled with a reference. It reuses the native
 `DeviceState.evolve` with `place`, and `DeviceState.measure`. -/
-noncomputable def qHandler {N : ℕ} {Ref σ : Type} [Fintype Ref] [DecidableEq Ref] :
+@[expose] noncomputable def qHandler {N : ℕ} {Ref σ : Type} [Fintype Ref] [DecidableEq Ref] :
     (op : QOp (Fin N)) → StateT (DeviceState N Ref σ) PMF (QDevice (Fin N) op)
   | ⟨_, w, .unitary U⟩ => fun s => PMF.pure ((), s.evolve (place w U))
   | ⟨k, w, .measure⟩ => fun s => s.measure (Outcome := Fin k → Bool) (fun x => x ∘ w)
 
 /-- The device of a register split into two blocks, the first block's wires first. -/
-noncomputable def jointHandler {a b : ℕ} {Ref σ : Type} [Fintype Ref] [DecidableEq Ref]
+@[expose] noncomputable def jointHandler {a b : ℕ} {Ref σ : Type} [Fintype Ref] [DecidableEq Ref]
     (op : QOp (Fin a ⊕ Fin b)) : StateT (DeviceState (a + b) Ref σ) PMF (QDevice _ op) :=
   qHandler (op.map finSumFinEquiv.toEmbedding)
 
@@ -140,7 +150,7 @@ noncomputable def jointHandler {a b : ℕ} {Ref σ : Type} [Fintype Ref] [Decida
 namespace QInit
 
 /-- Relabel the index of a joint state along an equivalence. -/
-def reindex {k N : ℕ} {R R' : Type} [Fintype R] [Fintype R'] {σ : Type}
+@[expose] def reindex {k N : ℕ} {R R' : Type} [Fintype R] [Fintype R'] {σ : Type}
     (e : (Fin k → Bool) × R' ≃ (Fin N → Bool) × R) (s : DeviceState N R σ) :
     DeviceState k R' σ where
   density := s.density.submatrix e e
@@ -153,47 +163,303 @@ def reindex {k N : ℕ} {R R' : Type} [Fintype R] [Fintype R'] {σ : Type}
 abbrev Off {k N : ℕ} (ι : Fin k ↪ Fin N) := {j : Fin N // ¬∃ i, ι i = j}
 
 /-- Split a register into the wires of `ι` and the rest, and move the rest into the reference. -/
-noncomputable def wireSplit {k N : ℕ} {R : Type} (ι : Fin k ↪ Fin N) :
+@[expose] noncomputable def wireSplit {k N : ℕ} {R : Type} (ι : Fin k ↪ Fin N) :
     (Fin k → Bool) × ((Off ι → Bool) × R) ≃ (Fin N → Bool) × R :=
   (Equiv.prodAssoc _ _ _).symm.trans (Equiv.prodCongr (splitEquiv ι).symm (Equiv.refl R))
 
 end QInit
 
-/-! ### Open obligations
+/-! ### Device naturality -/
 
-The statements are fixed. Each `Prop` below is proved by the theorem of the same name in
-lower camel case (`QHandlerMap` by `qHandler_map`), proved in
-`CslibFrontier.Crypto.Protocols.UC.Quantum.Laws`. -/
+namespace DeviceLaws
 
-/-- Statement of `qHandler_map`, **device naturality**: an operation on the wires `ι` of a
-register is the same operation on a register of those wires whose reference also holds the other
-wires. -/
-def QHandlerMap : Prop :=
-  ∀ {k N : ℕ} {Ref σ : Type} [Fintype Ref] [DecidableEq Ref] (ι : Fin k ↪ Fin N)
-    (op : QOp (Fin k)) (s : DeviceState N Ref σ),
+open Matrix
+open scoped Kronecker
+
+/-- Supported continuations of equal laws agree when they agree pointwise. -/
+private theorem bindOnSupport_congr {α β : Type*} {p q : PMF α} (h : p = q)
+    {f : ∀ a ∈ p.support, PMF β} {g : ∀ a ∈ q.support, PMF β}
+    (hfg : ∀ a (ha : a ∈ p.support) (hb : a ∈ q.support), f a ha = g a hb) :
+    p.bindOnSupport f = q.bindOnSupport g := by
+  subst h
+  congr 1
+  funext a ha
+  exact hfg a ha ha
+
+/-- Reindexing along an equivalence preserves the trace. -/
+private theorem trace_submatrix_equiv {α β : Type*} [Fintype α] [Fintype β] (M : Matrix β β ℂ)
+    (e : α ≃ β) : (M.submatrix e e).trace = M.trace := by
+  simp only [Matrix.trace, Matrix.diag_apply, Matrix.submatrix_apply]
+  exact e.sum_comp (fun i => M i i)
+
+/-- Conjugation commutes with reindexing along an equivalence. -/
+private theorem densityConj_submatrix {α β : Type*} [Fintype α] [Fintype β] (A M : Matrix α α ℂ)
+    (e : β ≃ α) :
+    densityConj (A.submatrix e e) (M.submatrix e e) = (densityConj A M).submatrix e e := by
+  rw [densityConj_apply, densityConj_apply, conjTranspose_submatrix, submatrix_mul_equiv,
+    submatrix_mul_equiv]
+
+/-- A classical readout branch commutes with reindexing along an equivalence. -/
+private theorem classicalDensityBranch_submatrix {α β A : Type*} [Fintype α] [DecidableEq α]
+    [Fintype β] [DecidableEq β] [DecidableEq A] (f : β → A) (y : A) (e : α ≃ β)
+    (M : Matrix β β ℂ) :
+    (classicalDensityBranch f y M).submatrix e e =
+      classicalDensityBranch (f ∘ e) y (M.submatrix e e) := by
+  ext i j
+  simp only [submatrix_apply, classicalDensityBranch_apply, Function.comp_apply]
+
+variable {σ : Type}
+
+/-- A map of device states acting on densities by `Φ` commutes with a unitary, if `Φ` intertwines
+the two conjugations. -/
+private theorem evolve_map_of_density {m m' : ℕ} {R R' : Type} [Fintype R] [DecidableEq R]
+    [Fintype R'] [DecidableEq R']
+    (V : unitaryGroup (Fin m → Bool) ℂ) (V' : unitaryGroup (Fin m' → Bool) ℂ)
+    (Φ : Matrix ((Fin m → Bool) × R) ((Fin m → Bool) × R) ℂ →
+      Matrix ((Fin m' → Bool) × R') ((Fin m' → Bool) × R') ℂ)
+    (hconj : ∀ M, Φ (densityConj ((V : Matrix _ _ ℂ) ⊗ₖ (1 : Matrix R R ℂ)) M) =
+      densityConj ((V' : Matrix _ _ ℂ) ⊗ₖ (1 : Matrix R' R' ℂ)) (Φ M))
+    (T : DeviceState m R σ → DeviceState m' R' σ) (hT : ∀ s, (T s).density = Φ s.density)
+    (hTs : ∀ s, (T s).serviceState = s.serviceState) (s : DeviceState m R σ) :
+    T (s.evolve V) = (T s).evolve V' := by
+  apply DeviceState.ext
+  · rw [hT, DeviceState.evolve_density, DeviceState.evolve_density, hconj, hT]
+  · simp only [hTs, DeviceState.evolve_serviceState]
+
+/-- A map of device states acting on densities by a trace-preserving, real-homogeneous `Φ` that
+carries each readout branch of `read` to the branch of `read'` commutes with the readout. -/
+private theorem measure_map_of_density {m m' : ℕ} {R R' O : Type} [Fintype R] [DecidableEq R]
+    [Fintype R'] [DecidableEq R'] [DecidableEq O]
+    (read : (Fin m → Bool) → O) (read' : (Fin m' → Bool) → O)
+    (Φ : Matrix ((Fin m → Bool) × R) ((Fin m → Bool) × R) ℂ →
+      Matrix ((Fin m' → Bool) × R') ((Fin m' → Bool) × R') ℂ)
+    (hsmul : ∀ (c : ℝ) M, Φ (c • M) = c • Φ M)
+    (htrace : ∀ M, (Φ M).trace = M.trace)
+    (hbranch : ∀ y M, Φ (classicalDensityBranch (read ∘ Prod.fst) y M) =
+      classicalDensityBranch (read' ∘ Prod.fst) y (Φ M))
+    (T : DeviceState m R σ → DeviceState m' R' σ) (hT : ∀ s, (T s).density = Φ s.density)
+    (hTs : ∀ s, (T s).serviceState = s.serviceState) (s : DeviceState m R σ) :
+    (s.measure read).map (fun p => (p.1, T p.2)) = (T s).measure read' := by
+  have hl := DeviceState.measure_bind read s (fun y t => PMF.pure (y, T t))
+  have hr := DeviceState.measure_bind read' (T s) (fun y t => PMF.pure (y, t))
+  have hr' : ((T s).measure read').bind (fun p => PMF.pure (p.1, p.2)) = (T s).measure read' :=
+    PMF.bind_pure _
+  refine (hl.trans ?_).trans (hr.symm.trans hr')
+  refine bindOnSupport_congr ?_ ?_
+  · ext y
+    rw [map_measureDensity_basis_apply, map_measureDensity_basis_apply, hT s, ← hbranch, htrace]
+  · intro y _ _
+    refine congrArg (fun t => PMF.pure (y, t)) (DeviceState.ext ?_ ?_)
+    · simp only [hT]
+      rw [← hbranch, normalizeDensity_apply, normalizeDensity_apply, hsmul, htrace]
+    · simp only [hTs]
+
+@[simp] private theorem reindex_density {k N : ℕ} {R R' : Type} [Fintype R] [Fintype R']
+    (e : (Fin k → Bool) × R' ≃ (Fin N → Bool) × R) (s : DeviceState N R σ) :
+    (QInit.reindex e s).density = s.density.submatrix e e := rfl
+
+/-- Reindexing back along the inverse equivalence recovers the state. -/
+private theorem reindex_symm_reindex {k N : ℕ} {R R' : Type} [Fintype R] [Fintype R']
+    (e : (Fin k → Bool) × R' ≃ (Fin N → Bool) × R) (s : DeviceState N R σ) :
+    QInit.reindex e.symm (QInit.reindex e s) = s := by
+  apply DeviceState.ext
+  · simp only [reindex_density, submatrix_submatrix, Equiv.self_comp_symm, submatrix_id_id]
+  · rfl
+
+/-- The inverse of `wireSplit` restricts a basis index to the wires of `ι` and to the others. -/
+private theorem wireSplit_symm_apply {k N : ℕ} {R : Type} (ι : Fin k ↪ Fin N) (x : Fin N → Bool)
+    (r : R) :
+    (QInit.wireSplit ι).symm (x, r) = (x ∘ ι, (fun j => x j.val, r)) := rfl
+
+/-- **Placement along a composed embedding**: placing `U` on `w.trans ι` is placing it on `w`
+with the wires off `ι` moved into the reference. -/
+private theorem place_trans_kronecker_one {k' k N : ℕ} {R : Type} [DecidableEq R]
+    (w : Fin k' ↪ Fin k) (ι : Fin k ↪ Fin N) (U : Gate k') :
+    (place (w.trans ι) U : Matrix _ _ ℂ) ⊗ₖ (1 : Matrix R R ℂ) =
+      ((place w U : Matrix _ _ ℂ) ⊗ₖ (1 : Matrix ((QInit.Off ι → Bool) × R) _ ℂ)).submatrix
+        (QInit.wireSplit ι).symm (QInit.wireSplit ι).symm := by
+  ext ⟨x, r⟩ ⟨y, r'⟩
+  rw [submatrix_apply, wireSplit_symm_apply, wireSplit_symm_apply, kroneckerMap_apply,
+    kroneckerMap_apply, place_apply, place_apply]
+  have hiff : (∀ j, (¬∃ i, (w.trans ι) i = j) → x j = y j) ↔
+      (∀ j, (¬∃ i, w i = j) → (x ∘ ι) j = (y ∘ ι) j) ∧
+        ∀ j : QInit.Off ι, x j.val = y j.val := by
+    constructor
+    · intro h
+      refine ⟨fun j hj => h (ι j) ?_, fun j => h j.val ?_⟩
+      · rintro ⟨i, hi⟩
+        exact hj ⟨i, ι.injective hi⟩
+      · rintro ⟨i, hi⟩
+        exact j.property ⟨w i, hi⟩
+    · rintro ⟨h₂, h₃⟩ j hj
+      by_cases hj' : ∃ i, ι i = j
+      · obtain ⟨i, rfl⟩ := hj'
+        exact h₂ i (fun ⟨i', hi'⟩ => hj ⟨i', congrArg ι hi'⟩)
+      · exact h₃ ⟨j, hj'⟩
+  by_cases h₁ : ∀ j, (¬∃ i, (w.trans ι) i = j) → x j = y j
+  · obtain ⟨h₂, h₃⟩ := hiff.1 h₁
+    have hoff : (fun j : QInit.Off ι => x j.val) = fun j => y j.val := funext h₃
+    rw [ite_eq_left_of_eq_true _ _ (eq_true h₁), ite_eq_left_of_eq_true _ _ (eq_true h₂), hoff]
+    by_cases hr : r = r'
+    · subst hr
+      simp only [Matrix.one_apply_eq]
+      rfl
+    · rw [Matrix.one_apply_ne hr, Matrix.one_apply_ne (fun h => hr (Prod.ext_iff.1 h).2),
+        mul_zero, mul_zero]
+  · rw [ite_eq_right_of_eq_false _ _ (eq_false h₁), zero_mul]
+    by_cases h₂ : ∀ j, (¬∃ i, w i = j) → (x ∘ ι) j = (y ∘ ι) j
+    · have h₃ : ¬ ∀ j : QInit.Off ι, x j.val = y j.val := fun h₃ => h₁ (hiff.2 ⟨h₂, h₃⟩)
+      rw [Matrix.one_apply_ne (fun h => h₃ (fun j => congrFun (Prod.ext_iff.1 h).1 j)),
+        mul_zero]
+    · rw [ite_eq_right_of_eq_false _ _ (eq_false h₂), zero_mul]
+
+/-- The handler step behind `qHandler_map`, in the direction used by `runWith_map_state`. -/
+private theorem qHandler_map_reindex {k N : ℕ} {Ref : Type} [Fintype Ref] [DecidableEq Ref]
+    (ι : Fin k ↪ Fin N) (op : QOp (Fin k))
+    (t : DeviceState k ((QInit.Off ι → Bool) × Ref) σ) :
+    (qHandler op t).map (fun p => (p.1, QInit.reindex (QInit.wireSplit ι).symm p.2)) =
+      qHandler (op.map ι) (QInit.reindex (QInit.wireSplit ι).symm t) := by
+  obtain ⟨k', w, a⟩ := op
+  cases a with
+  | unitary U =>
+    have h := evolve_map_of_density (place w U) (place (w.trans ι) U)
+      (fun M => M.submatrix (QInit.wireSplit ι).symm (QInit.wireSplit ι).symm)
+      (fun M => by rw [place_trans_kronecker_one, densityConj_submatrix])
+      (QInit.reindex (QInit.wireSplit ι).symm) (fun _ => rfl) (fun _ => rfl) t
+    exact (PMF.pure_map _ _).trans (congrArg (fun t => PMF.pure ((), t)) h)
+  | measure =>
+    exact measure_map_of_density (O := Fin k' → Bool) (fun x => x ∘ w)
+      (fun x => x ∘ (w.trans ι))
+      (fun M => M.submatrix (QInit.wireSplit ι).symm (QInit.wireSplit ι).symm)
+      (fun _ _ => rfl) (fun M => trace_submatrix_equiv M _)
+      (fun y M => by rw [classicalDensityBranch_submatrix]; rfl)
+      (QInit.reindex (QInit.wireSplit ι).symm) (fun _ => rfl) (fun _ => rfl) t
+
+/-! ### Forgetting the reference -/
+
+/-- The reduced state of the active register, as a density matrix with the trivial reference. -/
+private noncomputable def reduceDensity {X R : Type} [Fintype R] (M : Matrix (X × R) (X × R) ℂ) :
+    Matrix (X × Unit) (X × Unit) ℂ :=
+  (partialTraceRight M).submatrix (Equiv.prodPUnit X) (Equiv.prodPUnit X)
+
+private theorem reduceDensity_trace {X R : Type} [Fintype X] [Fintype R]
+    (M : Matrix (X × R) (X × R) ℂ) : (reduceDensity M).trace = M.trace := by
+  unfold reduceDensity
+  rw [trace_submatrix_equiv, trace_partialTraceRight]
+
+private theorem reduceDensity_smul {X R : Type} [Fintype R] (c : ℝ)
+    (M : Matrix (X × R) (X × R) ℂ) : reduceDensity (c • M) = c • reduceDensity M := by
+  ext i j
+  simp [reduceDensity, partialTraceRight_apply, Finset.smul_sum]
+
+private theorem reduceDensity_branch {X R A : Type} [Fintype X] [DecidableEq X] [Fintype R]
+    [DecidableEq R] [DecidableEq A] (f : X → A) (y : A) (M : Matrix (X × R) (X × R) ℂ) :
+    reduceDensity (classicalDensityBranch (f ∘ Prod.fst) y M) =
+      classicalDensityBranch (f ∘ Prod.fst) y (reduceDensity M) := by
+  ext ⟨x, ⟨⟩⟩ ⟨x', ⟨⟩⟩
+  simp only [reduceDensity, submatrix_apply, partialTraceRight_apply,
+    classicalDensityBranch_apply, Function.comp_apply, Equiv.prodPUnit_apply]
+  by_cases h : f x = y ∧ f x' = y <;> simp [h]
+
+private theorem reduceDensity_densityConj {X R : Type} [Fintype X] [Fintype R] [DecidableEq R]
+    (V : Matrix X X ℂ) (M : Matrix (X × R) (X × R) ℂ) :
+    reduceDensity (densityConj (V ⊗ₖ (1 : Matrix R R ℂ)) M) =
+      densityConj (V ⊗ₖ (1 : Matrix Unit Unit ℂ)) (reduceDensity M) := by
+  have h1 : V ⊗ₖ (1 : Matrix Unit Unit ℂ) =
+      V.submatrix (Equiv.prodPUnit X) (Equiv.prodPUnit X) := by
+    ext ⟨x, ⟨⟩⟩ ⟨x', ⟨⟩⟩
+    simp only [kroneckerMap_apply, Matrix.one_apply_eq, mul_one, submatrix_apply,
+      Equiv.prodPUnit_apply]
+  unfold reduceDensity
+  rw [h1, densityConj_submatrix, densityConj_apply, densityConj_apply, conjTranspose_kronecker,
+    conjTranspose_one, partialTraceRight_mul_kronecker_one, partialTraceRight_kronecker_one_mul]
+
+/-- Forget the reference, keeping the reduced state of the active register. -/
+private noncomputable def reduce {N : ℕ} {R : Type} [Fintype R] (s : DeviceState N R σ) :
+    DeviceState N Unit σ where
+  density := reduceDensity s.density
+  isDensityMatrix :=
+    ⟨(posSemidef_partialTraceRight s.isDensityMatrix.posSemidef).submatrix _,
+      (reduceDensity_trace s.density).trans s.isDensityMatrix.trace_eq_one⟩
+  serviceState := s.serviceState
+
+/-- The handler commutes with forgetting the reference. -/
+private theorem qHandler_reduce {N : ℕ} {R : Type} [Fintype R] [DecidableEq R]
+    (op : QOp (Fin N)) (s : DeviceState N R σ) :
+    (qHandler op s).map (fun p => (p.1, reduce p.2)) = qHandler op (reduce s) := by
+  obtain ⟨k, w, a⟩ := op
+  cases a with
+  | unitary U =>
+    have h := evolve_map_of_density (place w U) (place w U)
+      (reduceDensity (X := Fin N → Bool) (R := R)) (fun M => reduceDensity_densityConj _ M)
+      (reduce (R := R)) (fun _ => rfl) (fun _ => rfl) s
+    exact (PMF.pure_map _ _).trans (congrArg (fun t => PMF.pure ((), t)) h)
+  | measure =>
+    exact measure_map_of_density (O := Fin k → Bool) (fun x => x ∘ w) (fun x => x ∘ w)
+      (reduceDensity (X := Fin N → Bool) (R := R)) reduceDensity_smul reduceDensity_trace
+      (fun y M => reduceDensity_branch _ y M) (reduce (R := R)) (fun _ => rfl) (fun _ => rfl) s
+
+end DeviceLaws
+
+open DeviceLaws
+
+/-- **Device naturality**: an operation on the wires `ι` of a register is the same operation on a
+register of those wires whose reference also holds the other wires. -/
+theorem qHandler_map {k N : ℕ} {Ref σ : Type} [Fintype Ref] [DecidableEq Ref] (ι : Fin k ↪ Fin N)
+    (op : QOp (Fin k)) (s : DeviceState N Ref σ) :
     qHandler (op.map ι) s =
       (qHandler op (QInit.reindex (QInit.wireSplit ι) s)).map
-        (fun p => (p.1, QInit.reindex (QInit.wireSplit ι).symm p.2))
+        (fun p => (p.1, QInit.reindex (QInit.wireSplit ι).symm p.2)) := by
+  have h := qHandler_map_reindex ι op (QInit.reindex (QInit.wireSplit ι) s)
+  rw [reindex_symm_reindex] at h
+  exact h.symm
 
-/-- Statement of `runWith_relabelDevice`: a device program run on the wires `ι` of a register is
-the same program run on those wires, with the other wires in the reference. -/
-def RunWithRelabelDevice : Prop :=
-  ∀ {k N : ℕ} {Ref σ α : Type} [Fintype Ref] [DecidableEq Ref] (ι : Fin k ↪ Fin N)
-    (p : ProbOracleComp (QDevice (Fin k)) α) (s : DeviceState N Ref σ),
+/-- A device program run on the wires `ι` of a register is the same program run on those wires,
+with the other wires in the reference. -/
+theorem runWith_relabelDevice {k N : ℕ} {Ref σ α : Type} [Fintype Ref] [DecidableEq Ref]
+    (ι : Fin k ↪ Fin N) (p : ProbOracleComp (QDevice (Fin k)) α) (s : DeviceState N Ref σ) :
     ProbOracleComp.runWith qHandler (relabelDevice ι p) s =
       (ProbOracleComp.runWith qHandler p (QInit.reindex (QInit.wireSplit ι) s)).map
-        (fun x => (x.1, QInit.reindex (QInit.wireSplit ι).symm x.2))
+        (fun x => (x.1, QInit.reindex (QInit.wireSplit ι).symm x.2)) := by
+  have hsim : ProbOracleComp.runWith qHandler (relabelDevice ι p) s =
+      ProbOracleComp.runWith (fun (op : QOp (Fin k)) =>
+        (qHandler (op.map ι) : StateT (DeviceState N Ref σ) PMF (QDevice (Fin k) op))) p s := by
+    refine (ProbOracleComp.runWith_simulate (spec' := QDevice (Fin k)) qHandler
+      (fun op => ProbOracleComp.query (spec := QDevice (Fin N)) (op.map ι)) p s).trans ?_
+    congr 1
+    funext op t
+    exact ProbOracleComp.runWith_query _ _ _
+  rw [hsim]
+  have h := ProbOracleComp.runWith_map_state qHandler
+    (fun (op : QOp (Fin k)) =>
+      (qHandler (op.map ι) : StateT (DeviceState N Ref σ) PMF (QDevice (Fin k) op)))
+    (QInit.reindex (QInit.wireSplit ι).symm) (fun op t => qHandler_map_reindex ι op t) p
+    (QInit.reindex (QInit.wireSplit ι) s)
+  rw [reindex_symm_reindex] at h
+  exact h.symm
 
-/-- Statement of `runWith_reference`, **the reference is unobservable**: the output law of a
-device program depends only on the reduced state of the wires and on the service state. In
-particular a product reference factor, or a reindexing of the reference, changes nothing. -/
-def RunWithReference : Prop :=
-  ∀ {N : ℕ} {R₁ R₂ σ α : Type} [Fintype R₁] [DecidableEq R₁] [Fintype R₂] [DecidableEq R₂]
-    (p : ProbOracleComp (QDevice (Fin N)) α) (s₁ : DeviceState N R₁ σ)
-    (s₂ : DeviceState N R₂ σ),
-    partialTraceRight s₁.density = partialTraceRight s₂.density →
-    s₁.serviceState = s₂.serviceState →
+/-- **The reference is unobservable**: the output law of a device program depends only on the
+reduced state of the wires and on the service state. In particular a product reference factor, or
+a reindexing of the reference, changes nothing. -/
+theorem runWith_reference {N : ℕ} {R₁ R₂ σ α : Type} [Fintype R₁] [DecidableEq R₁] [Fintype R₂]
+    [DecidableEq R₂] (p : ProbOracleComp (QDevice (Fin N)) α) (s₁ : DeviceState N R₁ σ)
+    (s₂ : DeviceState N R₂ σ) (hρ : partialTraceRight s₁.density = partialTraceRight s₂.density)
+    (hσ : s₁.serviceState = s₂.serviceState) :
     (ProbOracleComp.runWith qHandler p s₁).map Prod.fst =
-      (ProbOracleComp.runWith qHandler p s₂).map Prod.fst
+      (ProbOracleComp.runWith qHandler p s₂).map Prod.fst := by
+  have h (R : Type) [Fintype R] [DecidableEq R] (s : DeviceState N R σ) :
+      (ProbOracleComp.runWith qHandler p s).map Prod.fst =
+        (ProbOracleComp.runWith qHandler p (reduce s)).map Prod.fst := by
+    rw [← ProbOracleComp.runWith_map_state qHandler qHandler reduce
+      (fun op t => qHandler_reduce op t) p s, PMF.map_comp]
+    rfl
+  rw [h R₁ s₁, h R₂ s₂]
+  have hred : reduce s₁ = reduce s₂ := by
+    apply DeviceState.ext
+    · change reduceDensity s₁.density = reduceDensity s₂.density
+      unfold reduceDensity
+      rw [hρ]
+    · exact hσ
+  rw [hred]
 
 end Cslib.Crypto.Protocols.UC.Quantum

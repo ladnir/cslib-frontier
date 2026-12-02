@@ -7,7 +7,7 @@ Authors: Peter Rindal
 module
 -- upstream: local-only (test)
 
-public import CslibFrontier.Crypto.Protocols.UC.Quantum.Laws
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Security
 
 /-!
 # A random-oracle-shaped hybrid shared by honest parties and the adversary
@@ -118,7 +118,7 @@ noncomputable def roHybrid :
 /-! ### The protocol, the adversary and the environment -/
 
 /-- One honest party that answers an input `a` with the hybrid's entry at `a`. -/
-abbrev lookupProtocol : OpenProtocol (fun _ : Bool => Bool) 1 Bool Bool Unit Unit := fun _ _ =>
+abbrev lookupProtocol : GlobalProtocol 1 Bool Bool Unit Unit (fun _ : Bool => Bool) := fun _ _ =>
   { State := Unit
     init := pure ()
     handle
@@ -338,18 +338,22 @@ abbrev idealProtocol : Protocol 1 Bool Bool Unit Unit := fun _ _ =>
 abbrev noHybrid : ℕ → QFunctionality OracleSpec.empty (fun _ : Empty => Empty)
     OracleSpec.empty := fun _ => QFunctionality.none
 
+/-- The simulator's own ports: its device, no oracle port, and the network port. -/
+abbrev SimPorts := QPorts (Fin 2 ⊕ Fin 0) (fun _ : Empty => Empty) OracleSpec.empty ⊕ₒ
+  netSpec (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)
+
 /-- The machine a simulator puts behind the adversary: it serves the oracle port with the oracle
-unitary of its own table, and answers each network call by programming the entry at `p` to
-`true`. Device calls pass through. -/
+unitary of its own table on the wires the adversary lends, and answers each network call by
+programming the entry at `p` to `true`. Device calls pass through. -/
 noncomputable def programmer (p : Bool) :
     Machine (QPorts (Fin 2 ⊕ Fin 0) (fun _ : Empty => Empty) OracleSpec.empty ⊕ₒ
         netSpec (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit))
       (QPorts (Fin 2 ⊕ Fin 0) (fun _ : Unit => Fin 2) (fun _ : Unit => Unit) ⊕ₒ
         netSpec (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)) :=
   implementPorts (St := Bool → Bool) (pure fun _ => false)
-    (fun _ T => do
-      let _ ← ProbOracleComp.query (spec := QDevice (Fin 2))
-        ⟨2, Function.Embedding.refl _, .unitary (oracleGate T)⟩
+    (fun _ e T => do
+      let _ ← ProbOracleComp.query (spec := SimPorts)
+        (.inl (.inl ⟨2, (Function.Embedding.refl _).trans e, .unitary (oracleGate T)⟩))
       pure ((), T))
     (fun _ T => pure (.inr (), Function.update T p true))
 
@@ -357,7 +361,37 @@ noncomputable def programmer (p : Bool) :
 noncomputable abbrev simulator (p : Bool) :
     QAdversary 1 Bool Bool Unit Unit Cmd Bool (fun _ => 0) (fun _ => 2)
       (fun _ : Empty => Empty) OracleSpec.empty :=
-  asker.withShim fun _ _ => programmer p
+  fun κ C => (asker κ C).comp (programmer p)
+
+/-! The two other shapes of shim: one that forwards every oracle query of the adversary, with its
+lent wires, to the simulator's own oracle port, and one that answers queries at `true` itself on
+the lent wires and forwards the others. -/
+
+/-- The simulator's ports when it has an oracle port shaped like the adversary's. -/
+abbrev OraclePorts := QPorts (Fin 2 ⊕ Fin 0) (fun _ : Bool => Fin 2) (fun _ : Bool => Unit) ⊕ₒ
+  netSpec (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)
+
+/-- Forward every oracle query, with the lent wires, to the simulator's own oracle port. -/
+example : Machine OraclePorts OraclePorts :=
+  implementPorts (St := PUnit) (pure PUnit.unit)
+    (fun q e => StateT.lift (ProbOracleComp.query (spec := OraclePorts) (.inl (.inr ⟨q, e⟩))))
+    (fun j => StateT.lift (ProbOracleComp.query (spec := OraclePorts) (.inr j)))
+
+/-- Answer queries at `true` with the oracle unitary of the private table `T` on the lent wires,
+and forward queries at `false` to the simulator's own oracle port. -/
+noncomputable example : Machine OraclePorts OraclePorts :=
+  implementPorts (St := Bool → Bool) (pure fun _ => false)
+    (fun q e T => match q with
+      | true => do
+          let _ ← ProbOracleComp.query (spec := OraclePorts)
+            (.inl (.inl ⟨2, e, .unitary (oracleGate T)⟩))
+          pure ((), T)
+      | false => do
+          let r ← ProbOracleComp.query (spec := OraclePorts) (.inl (.inr ⟨false, e⟩))
+          pure (r, T))
+    (fun j T => do
+      let r ← ProbOracleComp.query (spec := OraclePorts) (.inr j)
+      pure (r, T))
 
 abbrev SimEnvPorts := qexecSpec 1 Bool Bool Cmd Bool (Fin 0) (Fin 0)
 

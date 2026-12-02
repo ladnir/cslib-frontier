@@ -6,12 +6,15 @@ Authors: Peter Rindal
 
 import CslibFrontier.Crypto.Protocols.UC.Computational
 import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer
-import CslibFrontier.Crypto.Protocols.UC.Machine.RunWith
+import CslibFrontier.Crypto.Protocols.UC.Composition
+import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
+import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
 import Lean.Elab.Command
 
-/-! Classical clients can use computational UC, ideal OT and the closed-machine run law
-independently of the quantum UC execution (`CslibFrontier.Crypto.Protocols.UC.Quantum`) and of the
-quantum device and density-matrix modules it builds on. -/
+/-! Classical clients can use computational UC, ideal OT, composition, global setup and the
+machine simulation lemmas independently of the quantum UC execution
+(`CslibFrontier.Crypto.Protocols.UC.Quantum`) and of the quantum device and density-matrix modules
+it builds on. -/
 
 open Lean Elab Command in
 run_cmd do

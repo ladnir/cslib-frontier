@@ -38,7 +38,7 @@ namespace DeviceState
 variable {m : ℕ} {κ State A : Type} [Fintype κ] [DecidableEq κ] [Fintype A]
 
 /-- Read only the reference marginal with the existing density-matrix POVM semantics. -/
-@[expose] noncomputable def referenceMeasure (M : POVM A κ) (s : DeviceState m κ State) : PMF A :=
+noncomputable def referenceMeasure (M : POVM A κ) (s : DeviceState m κ State) : PMF A :=
   M.measureDensity (partialTraceLeft s.density) s.isDensityMatrix.partialTraceLeft
 
 /-- Reference readout depends only on the joint density, not the service's classical state. -/

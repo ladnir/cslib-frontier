@@ -7,155 +7,320 @@ Authors: Peter Rindal
 module
 -- upstream: local-only (test)
 
-import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer
-import CslibFrontier.Crypto.Protocols.UC.Quantum.ClassicalMessages
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Laws
+public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Circuit
 
-/-! A scheduler measures its private qubit to release or abort the library's ideal OT.
-The receiver's output distribution depends on that measurement even when the qubit is entangled
-with the environment or a reference. -/
+/-!
+# A qubit moved from the environment to the adversary and back
 
-set_option linter.privateModule false
+The environment lends its wire to the adversary, which swaps it into its own register. While the
+adversary holds the qubit, the environment's wire reads `0` and the adversary's wire reads the
+environment's bit (`transfer_basis`). When the adversary swaps it back on a later activation, the
+state is the original one: for every joint initial state, entangled with any reference, a
+Hadamard before and after the round trip leaves the environment's readout law unchanged
+(`roundTrip_preserves`).
+-/
+
+public section
 
 namespace CslibFrontierTests.Crypto.UCQuantumTransfer
-open Cslib Cslib.Crypto.Protocols.UC Cslib.Quantum Turing.MultiTapeTM
-open Cslib.Crypto.Protocols.UC.Quantum Cslib.Crypto.Protocols.UC.Quantum.ClassicalMessages
 
-private abbrev Party := partySpec 2 (OTInput Bool) (OTOutput Bool)
-private abbrev Network := netSpec OTBackdoor OTBackdoorReply
-private abbrev Control := netSpec Unit Unit
-private abbrev idealOT : Machine OracleSpec.empty (Party ⊕ₒ Network) :=
-  { (fot Bool).toProtocol 0 ∅ with State := OTState Bool }
+open Cslib Cslib.Quantum Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.Quantum
 
-private abbrev scheduler : Machine (LocalPort Network) Control where
-  State := Unit
-  init := pure ()
-  handle _ := fun _ => do
-    let word ← ProbOracleComp.query (spec := LocalPort Network)
-      (.inl (.measure, encUnary 0))
-    let cmd : OTBackdoor := if word.headD false then .deliver else .abort
-    let _ ← ProbOracleComp.query (spec := LocalPort Network) (.inr cmd)
-    return ((), ())
+/-! ### Helpers -/
 
-private def transfer (choice : Bool) : ProbOracleComp (LocalPort Party ⊕ₒ Control)
-    (Option (OTOutput Bool)) := do
-  let _ ← ProbOracleComp.query (spec := LocalPort Party ⊕ₒ Control)
-    (.inl (.inr (0, .send ⟨false, true⟩)))
-  let _ ← ProbOracleComp.query (spec := LocalPort Party ⊕ₒ Control)
-    (.inl (.inr (1, .choose choice)))
-  let _ ← ProbOracleComp.query (spec := LocalPort Party ⊕ₒ Control) (.inr ())
-  ProbOracleComp.query (spec := LocalPort Party ⊕ₒ Control) (.inl (.inr (1, .query)))
-
-private def ready (b : Bool) : OTState Bool :=
-  { senderMsgs := some ⟨false, true⟩, receiverChoice := some b }
-
-variable {Ref : Type} [Fintype Ref] [DecidableEq Ref] {z x y : ℕ}
-
-private theorem envEndpoint (H : (Fin x → Bool) → Fin y → Bool) (q : Fin 2 × OTInput Bool)
-    (s : JointRegisters z 1 Ref idealOT.State) :
-    separateHandler idealOT H scheduler (.inl (.inr q)) ((), s) =
-    (Machine.closeEval ((idealOT.handle (.inl q)).run s.serviceState)).map
-      (fun r => (r.1, (), {s with serviceState := r.2})) := by
-  rw [separateHandler_direct, environmentPort_endpoint, PMF.map_comp]
+/-- A linked machine whose initial state is deterministic runs the program from that state. -/
+theorem link_of_init {ιI ιE α : Type} {I : ιI → Type} {E : ιE → Type} (M : Machine I E)
+    (s₀ : M.State) (h : M.init = pure s₀) (Z : ProbOracleComp E α) :
+    M.link Z = Prod.fst <$> M.runFrom Z s₀ := by
+  unfold Machine.link
+  rw [h]
   rfl
 
-private theorem advMeasure (H : (Fin x → Bool) → Fin y → Bool)
-    (s : JointRegisters z 1 Ref idealOT.State) :
-    adversaryPort idealOT H (.inl (.measure, encUnary 0)) s =
-    ((JointRegisters.swap s).measure (fun w => w 0)).map
-      (fun v => ([v.1], JointRegisters.swap v.2)) := by
-  rw [adversaryPort_device]
-  exact JointRegisters.secondWord_measure H (0 : Fin 1) s
+theorem jointHandler_unitary {a b k : ℕ} {Ref σ : Type} [Fintype Ref] [DecidableEq Ref]
+    (w : Fin k ↪ Fin a ⊕ Fin b) (U : Gate k) (s : DeviceState (a + b) Ref σ) :
+    jointHandler ⟨k, w, .unitary U⟩ s =
+      PMF.pure (α := QDevice (Fin a ⊕ Fin b) ⟨k, w, .unitary U⟩ × DeviceState (a + b) Ref σ)
+        ((), s.evolve (place (w.trans finSumFinEquiv.toEmbedding) U)) :=
+  rfl
 
-private theorem sender :
-    Machine.closeEval ((idealOT.handle (.inl (0, OTInput.send ⟨false, true⟩))).run {}) =
-      PMF.pure (none, {senderMsgs := some ⟨false, true⟩}) := by
-  simp [idealOT, IdealFunctionality.toProtocol, fot, StateT.run]
+theorem jointHandler_measure {a b k : ℕ} {Ref σ : Type} [Fintype Ref] [DecidableEq Ref]
+    (w : Fin k ↪ Fin a ⊕ Fin b) (s : DeviceState (a + b) Ref σ) :
+    jointHandler ⟨k, w, .measure⟩ s =
+      s.measure (fun x => x ∘ (w.trans finSumFinEquiv.toEmbedding)) :=
+  rfl
 
-private theorem receiver (b : Bool) :
-    Machine.closeEval ((idealOT.handle (.inl (1, OTInput.choose b))).run
-      {senderMsgs := some ⟨false, true⟩}) = PMF.pure (none, ready b) := by
-  simp [idealOT, IdealFunctionality.toProtocol, fot, StateT.run, ready]
+theorem map_bind_pure {α β γ : Type} (p : PMF α) (f : α → β × γ) :
+    (p.bind fun x => PMF.pure (f x)).map Prod.fst = p.map fun x => (f x).1 := by
+  rw [PMF.map_bind]
+  simp only [PMF.pure_map]
+  exact PMF.bind_pure_comp _ _
 
-private def outcome (b bit : Bool) : Option (OTOutput Bool) :=
-  if bit then some (.delivered b) else some .aborted
+/-- A computational basis state with a trivial reference. -/
+noncomputable def basis {N : ℕ} (x : Fin N → Bool) : DeviceState N Unit Unit :=
+  ⟨pureState (ket (x, ())), isDensityMatrix_pureState (norm_ket _), ()⟩
 
-private theorem release (H : (Fin x → Bool) → Fin y → Bool) (b bit : Bool)
-    (t : JointRegisters z 1 Ref idealOT.State) (h : t.serviceState = ready b) :
-    (adversaryPort idealOT H (.inr (if [bit].headD false then .deliver else .abort)) t).bind
-      (fun r => (separateHandler idealOT H scheduler (.inl (.inr (1, OTInput.query)))
-        ((), r.2)).map Prod.fst) = PMF.pure (outcome b bit) := by
-  erw [adversaryPort_endpoint idealOT H]
-  rw [h, PMF.bind_map]
-  simp only [Function.comp_def]
-  have hp (s' : JointRegisters z 1 Ref idealOT.State) :=
-    envEndpoint H (1, OTInput.query) s'
-  simp_rw [hp]
-  cases bit <;> cases b <;>
-    simp [IdealFunctionality.toProtocol, fot, StateT.run, ready, OTState.receiverOutput,
-      OTMessages.select, outcome]
+theorem measure_basis {N : ℕ} {O : Type} [DecidableEq O] (x : Fin N → Bool)
+    (read : (Fin N → Bool) → O) : (basis x).measure read = PMF.pure (read x, basis x) := by
+  apply DeviceState.measure_eq_pure_of_branch
+  ext ⟨u, _⟩ ⟨v, _⟩
+  rw [classicalDensityBranch_apply]
+  simp only [basis, pureState_apply, ket_apply, Function.comp_apply, Prod.mk.injEq, and_true]
+  split_ifs <;> simp_all
 
-private theorem readout_congr {S T : Type} (s : JointRegisters z 1 Ref S)
-    (t : JointRegisters z 1 Ref T) (h : s.density = t.density) :
-    POVM.basis.measureDensity (JointRegisters.swap s).density
-      (JointRegisters.swap s).isDensityMatrix =
-      POVM.basis.measureDensity (JointRegisters.swap t).density
-        (JointRegisters.swap t).isDensityMatrix := by
-  have hd : (JointRegisters.swap s).density = (JointRegisters.swap t).density := by
-    ext ⟨a, z, r⟩ ⟨b, w, e⟩
-    simp only [JointRegisters.swap_density_apply, h]
-  ext i
-  simp only [POVM.measureDensity_apply, hd]
-
-/-- The receiver gets its selected bit exactly on the scheduler's one branch. -/
-private theorem transferFrom (H : (Fin x → Bool) → Fin y → Bool) (choice : Bool)
-    (s : JointRegisters z 1 Ref idealOT.State) :
-    (ProbOracleComp.runWith (separateHandler idealOT H scheduler) (transfer choice)
-      ((), {s with serviceState := {}})).map Prod.fst =
-      (POVM.basis.measureDensity (JointRegisters.swap s).density
-        (JointRegisters.swap s).isDensityMatrix).map fun i =>
-        if i.1 0 then some (.delivered choice) else some .aborted := by
-  unfold transfer
-  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
-  erw [envEndpoint H (0, .send ⟨false, true⟩)]
-  rw [sender, PMF.pure_map, PMF.pure_bind]
-  erw [envEndpoint H (1, .choose choice)]
-  rw [receiver, PMF.pure_map, PMF.pure_bind]
-  erw [separateHandler_activate idealOT H scheduler () ()]
-  simp only [scheduler, StateT.run, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-    ProbOracleComp.runWith_pure, PMF.map_bind, PMF.pure_map]
-  erw [advMeasure H]
-  simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def, PMF.pure_bind]
-  let t : JointRegisters z 1 Ref idealOT.State := { s with serviceState := ready choice }
-  let measure := (JointRegisters.swap t).measure (fun w => w (0 : Fin 1))
-  trans measure.map (fun p => outcome choice p.1)
-  · rw [← PMF.bind_pure_comp]
-    conv_lhs => rw [← PMF.bindOnSupport_eq_bind]
-    conv_rhs => rw [← PMF.bindOnSupport_eq_bind]
-    apply congrArg measure.bindOnSupport
-    funext result hr
-    apply release H choice result.1
-    have hs : ([result.1], JointRegisters.swap result.2) ∈
-        (JointRegisters.secondWord H (.measure, encUnary 0) t).support := by
-      erw [JointRegisters.secondWord_measure H (0 : Fin 1) t]
-      exact (PMF.mem_support_map_iff _ _ _).mpr ⟨result, hr, rfl⟩
-    exact JointRegisters.secondWord_serviceState H _ t _ _ hs
-  · change measure.map (outcome choice ∘ Prod.fst) = _
-    rw [← PMF.map_comp, DeviceState.measure_map_fst, PMF.map_comp, readout_congr t s rfl]
+/-- A placed classical reversible gate sends a basis state to the basis state `y` that agrees with
+the permuted bits on the gate's wires and with the old ones elsewhere. -/
+theorem evolve_basis_ofPerm {N k : ℕ} (w : Fin k ↪ Fin N) (σ : Equiv.Perm (Fin k → Bool))
+    (x y : Fin N → Bool) (hy : ∀ i, y (w i) = σ (x ∘ w) i)
+    (hoff : ∀ j, (¬∃ i, w i = j) → y j = x j) :
+    (basis x).evolve (place w (Gate.ofPerm σ)) = basis y := by
+  have hy' : (splitEquiv w).symm (σ (x ∘ w), (splitEquiv w x).2) = y := by
+    funext j
+    by_cases hj : ∃ i, w i = j
+    · obtain ⟨i, rfl⟩ := hj
+      rw [splitEquiv_symm_apply_wire, hy]
+    · rw [splitEquiv_symm_apply_of_not _ _ _ _ hj, hoff j hj, splitEquiv_apply_snd]
+  apply DeviceState.ext
+  · rw [DeviceState.evolve_density]
+    simp only [basis]
+    rw [← prodState_ket x (), densityConj_kronecker_pureState, ← prodState_ket y ()]
+    congr 2
+    rw [← hy', ← PlacedGate.eval_ofPerm_ket σ w x]
     rfl
+  · rfl
 
-/-- Starting with the native ideal OT and scheduler initialization gives the same readout law. -/
-example (H : (Fin x → Bool) → Fin y → Bool) (choice : Bool)
-    (s : JointRegisters z 1 Ref Unit) :
-    run idealOT H scheduler (transfer choice) s.density s.isDensityMatrix =
-      (POVM.basis.measureDensity (JointRegisters.swap s).density
-        (JointRegisters.swap s).isDensityMatrix).map fun i =>
-        if i.1 0 then some (.delivered choice) else some .aborted := by
-  change (PMF.pure ({} : OTState Bool)).bind _ = _
-  rw [PMF.pure_bind]
-  change (PMF.pure ()).bind _ = _
-  rw [PMF.pure_bind]
-  let t : JointRegisters z 1 Ref idealOT.State := ⟨s.density, s.isDensityMatrix, {}⟩
-  rw [← readout_congr t s rfl]
-  exact transferFrom H choice t
+/-! ### The scenario -/
+
+/-- One party that answers every input, and a network port that answers every query. -/
+abbrev echo : Protocol 1 Unit Unit Unit Unit := fun _ _ =>
+  { State := Unit
+    init := pure ()
+    handle
+      | .inl _ => fun s => pure (some (), s)
+      | .inr _ => fun s => pure ((), s) }
+
+/-- No hybrid. -/
+abbrev noHybrid : ℕ → QFunctionality OracleSpec.empty (fun _ : Empty => Empty)
+    OracleSpec.empty := fun _ => QFunctionality.none
+
+/-- The adversary's commands: swap the lent wire in, read its own wire, swap the lent wire out. -/
+inductive Cmd | take | peek | give
+  deriving DecidableEq
+
+/-- The adversary's register: its own wire, then the wire lent by the environment. -/
+abbrev AdvPorts := QPorts (Fin 1 ⊕ Fin 1) (fun _ : Empty => Empty) OracleSpec.empty ⊕ₒ
+  netSpec (RoutedNetQ 1 Unit Unit) (RoutedNetR Unit Unit)
+
+/-- Exchange two bits. -/
+def swapBits (x : Fin 2 → Bool) : Fin 2 → Bool := ![x 1, x 0]
+
+theorem swapBits_involutive : Function.Involutive swapBits := fun x => by
+  funext i
+  fin_cases i <;> rfl
+
+/-- Exchange two wires. -/
+noncomputable def swapGate : Gate 2 := Gate.ofInvolutive swapBits swapBits_involutive
+
+/-- The adversary's own wire and the lent wire, in that order. -/
+def ownLent : Fin 2 ↪ Fin 1 ⊕ Fin 1 := ⟨![.inl 0, .inr 0], by decide⟩
+
+/-- Swap the lent wire with the adversary's own wire. -/
+noncomputable abbrev swapOp : QOp (Fin 1 ⊕ Fin 1) := ⟨2, ownLent, .unitary swapGate⟩
+
+/-- Read the adversary's own wire. -/
+abbrev peekOp : QOp (Fin 1 ⊕ Fin 1) := ⟨1, Function.Embedding.inl, .measure⟩
+
+/-- Holds whatever is swapped into its one wire. -/
+noncomputable abbrev holder :
+    QAdversary 1 Unit Unit Unit Unit Cmd Bool (fun _ => 1) (fun _ => 1)
+      (fun _ : Empty => Empty) OracleSpec.empty := fun _ _ =>
+  { State := Unit
+    init := pure ()
+    handle
+      | .take => fun s => do
+          let _ ← ProbOracleComp.query (spec := AdvPorts) (.inl (.inl swapOp))
+          pure (false, s)
+      | .peek => fun s => do
+          let b ← ProbOracleComp.query (spec := AdvPorts) (.inl (.inl peekOp))
+          pure (b 0, s)
+      | .give => fun s => do
+          let _ ← ProbOracleComp.query (spec := AdvPorts) (.inl (.inl swapOp))
+          pure (false, s) }
+
+abbrev EnvPorts := qexecSpec 1 Unit Unit Cmd Bool (Fin 1) (Fin 1)
+
+/-- The environment lends its only wire on every activation. -/
+def lend : Fin 1 ↪ Fin 1 := Function.Embedding.refl _
+
+/-- Read the environment's wire. -/
+abbrev readZ : QOp (Fin 1) := ⟨1, Function.Embedding.refl _, .measure⟩
+
+/-- Hadamard on the environment's wire. -/
+noncomputable abbrev hadZ : QOp (Fin 1) := ⟨1, Function.Embedding.refl _, .unitary Gate.hadamard⟩
+
+/-- Lend the wire, read the own wire (now empty), let the adversary read the qubit, take it back,
+read it, and report `f` of the three readouts. -/
+def transferEnv (f : Bool → Bool → Bool → Bool) :
+    QEnvironment 1 Unit Unit Cmd Bool (fun _ => 1) (fun _ => 1) := fun _ _ => do
+  let _ ← ProbOracleComp.query (spec := EnvPorts) (.inr (.inr ⟨.take, lend⟩))
+  let z₁ ← ProbOracleComp.query (spec := EnvPorts) (.inl readZ)
+  let a ← ProbOracleComp.query (spec := EnvPorts) (.inr (.inr ⟨.peek, lend⟩))
+  let _ ← ProbOracleComp.query (spec := EnvPorts) (.inr (.inr ⟨.give, lend⟩))
+  let z₂ ← ProbOracleComp.query (spec := EnvPorts) (.inl readZ)
+  pure (f (z₁ 0) a (z₂ 0))
+
+/-- Hadamard, a round trip through the adversary, Hadamard, and a readout. -/
+noncomputable def roundTripEnv :
+    QEnvironment 1 Unit Unit Cmd Bool (fun _ => 1) (fun _ => 1) := fun _ _ => do
+  let _ ← ProbOracleComp.query (spec := EnvPorts) (.inl hadZ)
+  let _ ← ProbOracleComp.query (spec := EnvPorts) (.inr (.inr ⟨.take, lend⟩))
+  let _ ← ProbOracleComp.query (spec := EnvPorts) (.inr (.inr ⟨.give, lend⟩))
+  let _ ← ProbOracleComp.query (spec := EnvPorts) (.inl hadZ)
+  let z ← ProbOracleComp.query (spec := EnvPorts) (.inl readZ)
+  pure (z 0)
+
+noncomputable abbrev TransferWorld (κ : ℕ) := world echo noHybrid holder ∅ 1 κ
+
+/-- The only state of the world. -/
+noncomputable def worldState (κ : ℕ) : (TransferWorld κ).State := ((), (), PUnit.unit)
+
+/-- Where the swapped pair lies in the joint register. -/
+abbrev swapWires : Fin 2 ↪ Fin 1 ⊕ Fin 1 := ownLent.trans (resolve lend)
+
+/-- Where the environment's wire lies in the joint register. -/
+abbrev envWire : Fin 1 ↪ Fin 1 ⊕ Fin 1 := (Function.Embedding.refl _).trans Function.Embedding.inl
+
+/-- Where the adversary's wire lies in the joint register. -/
+abbrev advWire : Fin 1 ↪ Fin 1 ⊕ Fin 1 := Function.Embedding.inl.trans (resolve lend)
+
+theorem step_read (κ : ℕ) (s : (TransferWorld κ).State) :
+    ((TransferWorld κ).handle (.inl readZ)).run s =
+      (fun r => (r, s)) <$> ProbOracleComp.query (spec := QDevice (Fin 1 ⊕ Fin 1))
+        ⟨1, envWire, .measure⟩ := by
+  rfl
+
+theorem step_had (κ : ℕ) (s : (TransferWorld κ).State) :
+    ((TransferWorld κ).handle (.inl hadZ)).run s =
+      (fun r => (r, s)) <$> ProbOracleComp.query (spec := QDevice (Fin 1 ⊕ Fin 1))
+        ⟨1, envWire, .unitary Gate.hadamard⟩ := by
+  rfl
+
+theorem step_swap (κ : ℕ) (c : Cmd) (hc : c ≠ .peek) (s : (TransferWorld κ).State) :
+    ((TransferWorld κ).handle (.inr (.inr ⟨c, lend⟩))).run s =
+      (fun _ => (false, s)) <$> ProbOracleComp.query (spec := QDevice (Fin 1 ⊕ Fin 1))
+        ⟨2, swapWires, .unitary swapGate⟩ := by
+  cases c
+  · rfl
+  · exact absurd rfl hc
+  · rfl
+
+theorem step_peek (κ : ℕ) (s : (TransferWorld κ).State) :
+    ((TransferWorld κ).handle (.inr (.inr ⟨.peek, lend⟩))).run s =
+      (fun b => (b 0, s)) <$> ProbOracleComp.query (spec := QDevice (Fin 1 ⊕ Fin 1))
+        ⟨1, advWire, .measure⟩ := by
+  rfl
+
+/-! ### The qubit moves -/
+
+theorem run_transfer (κ : ℕ) (z : List Bool) (f : Bool → Bool → Bool → Bool) :
+    (TransferWorld κ).runFrom (transferEnv f κ z) (worldState κ) = (do
+      let _ ← ProbOracleComp.query (spec := QDevice (Fin 1 ⊕ Fin 1))
+        ⟨2, swapWires, .unitary swapGate⟩
+      let z₁ ← ProbOracleComp.query (spec := QDevice (Fin 1 ⊕ Fin 1)) ⟨1, envWire, .measure⟩
+      let a ← ProbOracleComp.query (spec := QDevice (Fin 1 ⊕ Fin 1)) ⟨1, advWire, .measure⟩
+      let _ ← ProbOracleComp.query (spec := QDevice (Fin 1 ⊕ Fin 1))
+        ⟨2, swapWires, .unitary swapGate⟩
+      let z₂ ← ProbOracleComp.query (spec := QDevice (Fin 1 ⊕ Fin 1)) ⟨1, envWire, .measure⟩
+      pure (f (z₁ 0) (a 0) (z₂ 0), worldState κ)) := by
+  simp only [transferEnv, Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure]
+  rw [step_swap _ _ (by decide)]
+  simp only [bind_map_left]
+  rw [step_read]
+  simp only [bind_map_left]
+  rw [step_peek]
+  simp only [bind_map_left]
+  rw [step_swap _ _ (by decide)]
+  simp only [bind_map_left]
+  rw [step_read]
+  simp only [bind_map_left]
+
+theorem swap_basis (b c : Bool) :
+    (basis ![b, c]).evolve (place (swapWires.trans finSumFinEquiv.toEmbedding) swapGate) =
+      basis ![c, b] := by
+  apply evolve_basis_ofPerm
+  · intro i
+    fin_cases i <;> rfl
+  · intro j hj
+    exact absurd (by fin_cases j <;> [exact ⟨1, rfl⟩; exact ⟨0, rfl⟩]) hj
+
+/-- **The qubit moves.** With the environment's wire in the basis state `b` and the adversary's in
+`0`: after lending, the environment reads `0` and the adversary reads `b`; after the adversary
+gives the wire back, the environment reads `b`. -/
+theorem transfer_basis (κ : ℕ) (z : List Bool) (b : Bool) (f : Bool → Bool → Bool → Bool) :
+    qexec echo noHybrid holder ∅ (transferEnv f) κ z (basis ![b, false]) =
+      PMF.pure (f false b b) := by
+  unfold qexec
+  rw [link_of_init _ (worldState κ) rfl, run_transfer]
+  simp only [map_bind, map_pure, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+    ProbOracleComp.runWith_pure, jointHandler_unitary, jointHandler_measure, PMF.pure_bind]
+  rw [swap_basis, measure_basis]
+  erw [PMF.pure_bind]
+  rw [measure_basis]
+  erw [PMF.pure_bind]
+  rw [swap_basis, measure_basis]
+  erw [PMF.pure_bind, PMF.pure_map]
+  rfl
+
+/-! ### The state survives the round trip -/
+
+theorem run_roundTrip (κ : ℕ) (z : List Bool) :
+    (TransferWorld κ).runFrom (roundTripEnv κ z) (worldState κ) = (do
+      let _ ← ProbOracleComp.query (spec := QDevice (Fin 1 ⊕ Fin 1))
+        ⟨1, envWire, .unitary Gate.hadamard⟩
+      let _ ← ProbOracleComp.query (spec := QDevice (Fin 1 ⊕ Fin 1))
+        ⟨2, swapWires, .unitary swapGate⟩
+      let _ ← ProbOracleComp.query (spec := QDevice (Fin 1 ⊕ Fin 1))
+        ⟨2, swapWires, .unitary swapGate⟩
+      let _ ← ProbOracleComp.query (spec := QDevice (Fin 1 ⊕ Fin 1))
+        ⟨1, envWire, .unitary Gate.hadamard⟩
+      let r ← ProbOracleComp.query (spec := QDevice (Fin 1 ⊕ Fin 1)) ⟨1, envWire, .measure⟩
+      pure (r 0, worldState κ)) := by
+  simp only [roundTripEnv, Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure]
+  rw [step_had]
+  simp only [bind_map_left]
+  rw [step_swap _ _ (by decide)]
+  simp only [bind_map_left]
+  rw [step_swap _ _ (by decide)]
+  simp only [bind_map_left]
+  rw [step_had]
+  simp only [bind_map_left]
+  rw [step_read]
+  simp only [bind_map_left]
+
+theorem swapGate_mul_self : swapGate * swapGate = 1 := by
+  apply Subtype.ext
+  simp only [Submonoid.coe_mul, Submonoid.coe_one]
+  ext y x
+  simp only [swapGate, Gate.ofInvolutive, Matrix.mul_apply, Gate.ofPerm_apply, Matrix.one_apply,
+    Function.Involutive.coe_toPerm]
+  rw [Finset.sum_eq_single (swapBits x) (fun b _ hb => by simp [hb]) (by simp)]
+  simp [swapBits_involutive x]
+
+/-- **The state survives the round trip.** For every joint initial state, entangled with any
+reference, sending the environment's qubit to the adversary and back between two Hadamards gives
+the readout law of the environment's wire in the initial state. -/
+theorem roundTrip_preserves (κ : ℕ) (z : List Bool) {Ref : Type} [Fintype Ref] [DecidableEq Ref]
+    (ρ : QInit 1 1 Ref) :
+    qexec echo noHybrid holder ∅ roundTripEnv κ z ρ =
+      (ρ.measure (fun x => x ∘ (envWire.trans finSumFinEquiv.toEmbedding))).map
+        (fun p => p.1 0) := by
+  unfold qexec
+  rw [link_of_init _ (worldState κ) rfl, run_roundTrip]
+  simp only [map_bind, map_pure, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+    ProbOracleComp.runWith_pure, jointHandler_unitary, jointHandler_measure, PMF.pure_bind]
+  rw [← DeviceState.evolve_mul (place (swapWires.trans finSumFinEquiv.toEmbedding) swapGate),
+    ← map_mul, swapGate_mul_self, map_one, DeviceState.evolve_one, ← DeviceState.evolve_mul,
+    ← map_mul, Gate.hadamard_mul_self, map_one, DeviceState.evolve_one]
+  exact map_bind_pure _ _
 
 end CslibFrontierTests.Crypto.UCQuantumTransfer

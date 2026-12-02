@@ -6,14 +6,17 @@ Authors: Peter Rindal
 
 import CslibFrontier.Crypto.Protocols.UC.Computational
 import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer
+import CslibFrontier.Crypto.Protocols.UC.Machine.RunWith
 import Lean.Elab.Command
 
-/-! Classical clients can use computational UC and ideal OT independently of quantum execution. -/
+/-! Classical clients can use computational UC, ideal OT and the closed-machine run law
+independently of the quantum UC execution (`CslibFrontier.Crypto.Protocols.UC.Quantum`) and of the
+quantum device and density-matrix modules it builds on. -/
 
 open Lean Elab Command in
 run_cmd do
   for name in (← getEnv).header.moduleNames do
     if (`CslibFrontier.Crypto.Protocols.UC.Quantum).isPrefixOf name ||
-        (`CslibFrontier.Crypto.Protocols.UC.QuantumExecution).isPrefixOf name ||
-        (`CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller).isPrefixOf name then
+        (`CslibFrontier.Computability.Circuit.Quantum).isPrefixOf name ||
+        (`CslibFrontier.Foundations.Quantum).isPrefixOf name then
       throwError "classical UC imports the quantum execution dependency {name}"

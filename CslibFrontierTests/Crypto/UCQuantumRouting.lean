@@ -7,214 +7,197 @@ Authors: Peter Rindal
 module
 -- upstream: local-only (test)
 
-public import CslibFrontier.Crypto.Protocols.UC.Quantum.SharedOracle
-import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Circuit
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Laws
+public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Circuit
 
-/-! The honest endpoint reads two addresses of the same Boolean oracle that both controllers
-query coherently. A Hadamard pair straddles the endpoint call and tests the survival of phase. -/
+/-!
+# Phase coherence across activations
+
+The adversary applies a Hadamard to its own wire in one activation and another Hadamard in a later
+one. In between, the environment calls an honest party and activates the adversary for a purely
+classical network call. The adversary's wire stays in the joint state the whole time, so the two
+Hadamards cancel: for every joint initial state the readout has the law of the initial wire
+(`phase_preserved`), and from `|0⟩` it reads `0` with certainty (`phase_interference`). Losing the
+relative phase between the activations would make that readout uniform.
+-/
 
 public section
 
 namespace CslibFrontierTests.Crypto.UCQuantumRouting
 
-open Cslib Cslib.Quantum Cslib.Crypto.Protocols.UC Turing.MultiTapeTM
-open Cslib.Crypto.Protocols.UC.Quantum Cslib.Crypto.Protocols.UC.Quantum.ClassicalMessages
-open scoped Kronecker
+open Cslib Cslib.Quantum Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.Quantum
 
-abbrev W := Fin 2 → Bool
-abbrev Bits := Fin 1 → Bool
-abbrev Table := Bits → Bits
-def wires (addr value : Bool) : W := ![addr, value]
+/-! ### Helpers -/
 
-noncomputable def basis (z a : W) : JointRegisters 2 2 Unit Unit :=
-  ⟨pureState (ket (z, a, ())), isDensityMatrix_pureState (norm_ket _), ()⟩
+/-- A linked machine whose initial state is deterministic runs the program from that state. -/
+theorem link_of_init {ιI ιE α : Type} {I : ιI → Type} {E : ιE → Type} (M : Machine I E)
+    (s₀ : M.State) (h : M.init = pure s₀) (Z : ProbOracleComp E α) :
+    M.link Z = Prod.fst <$> M.runFrom Z s₀ := by
+  unfold Machine.link
+  rw [h]
+  rfl
 
-private theorem swap_basis (z a : W) : (basis z a).swap = basis a z := by
-  apply DeviceState.ext
-  · ext ⟨i, j, _⟩ ⟨k, l, _⟩
-    rw [JointRegisters.swap_density_apply]
-    simp only [basis, pureState_apply, ket_apply, Prod.mk.injEq, and_true]
-    grind
-  · simp [basis]
+theorem jointHandler_unitary {a b k : ℕ} {Ref σ : Type} [Fintype Ref] [DecidableEq Ref]
+    (w : Fin k ↪ Fin a ⊕ Fin b) (U : Gate k) (s : DeviceState (a + b) Ref σ) :
+    jointHandler ⟨k, w, .unitary U⟩ s =
+      PMF.pure (α := QDevice (Fin a ⊕ Fin b) ⟨k, w, .unitary U⟩ × DeviceState (a + b) Ref σ)
+        ((), s.evolve (place (w.trans finSumFinEquiv.toEmbedding) U)) :=
+  rfl
 
-private theorem read_basis (z a : W) (i : Fin 2) :
-    (basis z a).measure (fun w => w i) = PMF.pure (z i, basis z a) := by
+theorem jointHandler_measure {a b k : ℕ} {Ref σ : Type} [Fintype Ref] [DecidableEq Ref]
+    (w : Fin k ↪ Fin a ⊕ Fin b) (s : DeviceState (a + b) Ref σ) :
+    jointHandler ⟨k, w, .measure⟩ s =
+      s.measure (fun x => x ∘ (w.trans finSumFinEquiv.toEmbedding)) :=
+  rfl
+
+theorem map_bind_pure {α β γ : Type} (p : PMF α) (f : α → β × γ) :
+    (p.bind fun x => PMF.pure (f x)).map Prod.fst = p.map fun x => (f x).1 := by
+  rw [PMF.map_bind]
+  simp only [PMF.pure_map]
+  exact PMF.bind_pure_comp _ _
+
+/-- A computational basis state with a trivial reference. -/
+noncomputable def basis {N : ℕ} (x : Fin N → Bool) : DeviceState N Unit Unit :=
+  ⟨pureState (ket (x, ())), isDensityMatrix_pureState (norm_ket _), ()⟩
+
+theorem measure_basis {N : ℕ} {O : Type} [DecidableEq O] (x : Fin N → Bool)
+    (read : (Fin N → Bool) → O) : (basis x).measure read = PMF.pure (read x, basis x) := by
   apply DeviceState.measure_eq_pure_of_branch
-  ext ⟨u,v,_⟩ ⟨w,r,_⟩
+  ext ⟨u, _⟩ ⟨v, _⟩
   rw [classicalDensityBranch_apply]
   simp only [basis, pureState_apply, ket_apply, Function.comp_apply, Prod.mk.injEq, and_true]
   split_ifs <;> simp_all
 
-abbrev gateHad : PhaseGateCode := (false, true, 0, [])
+/-! ### The scenario -/
 
-private theorem had_twice (H : Table) (s : JointRegisters 2 2 Unit Unit) :
-    (s.instruction H (.gate gateHad)).instruction H (.gate gateHad) = s := by
-  let placement : Fin 1 ↪ Fin 2 := ⟨![0], fun i j _ => Subsingleton.elim i j⟩
-  let h : PlacedGate 2 := ⟨1, Gate.hadamard, placement⟩
-  have decode : (OracleGateCode.gate gateHad).toPlacedGate? 2 H = some h := by
-    simp [OracleGateCode.toPlacedGate?, PhaseGateCode.toPlacedGate?, GateCode.toPlacedGate?, h,
-      placement]
-  simp only [DeviceState.instruction_apply, decode]
-  rw [← DeviceState.evolve_mul]
-  have square : h.matrix * h.matrix = 1 := by
-    change place placement Gate.hadamard * place placement Gate.hadamard = 1
-    rw [← map_mul, Gate.hadamard_mul_self, map_one]
-  rw [square, DeviceState.evolve_one]
+/-- One party that answers every input, and a network port that answers every query. -/
+abbrev echo : Protocol 1 Unit Unit Unit Unit := fun _ _ =>
+  { State := Unit
+    init := pure ()
+    handle
+      | .inl _ => fun s => pure (some (), s)
+      | .inr _ => fun s => pure ((), s) }
 
-private theorem query_basis (H : Table) (addr value : Bool) (a : W) :
-    (basis (wires addr value) a).instruction H .query =
-      basis (wires addr (value ^^ H (fun _ => addr) 0)) a := by
-  let A : Fin (1 + 1) ↪ Fin 2 := Fin.castLEEmb (by decide)
-  let x : Bits := fun _ => addr
-  let y : Bits := fun _ => value
-  let w : {j // ¬∃ i, A i = j} → Bool := fun j => False.elim (j.property ⟨j.val, rfl⟩)
-  have combine (r : Bits) : (queryRegisters A).symm (x, r, w) = wires addr (r 0) := by
-    funext i
-    fin_cases i
-    · exact queryRegisters_symm_query A x r w 0
-    · exact queryRegisters_symm_response A x r w 0
-  have q := xorQuery_eval_ket H A x y w
-  rw [combine, combine] at q
-  have placed : OracleGateCode.query.toPlacedGate? 2 H = some (xorQuery H A) := by
-    simp [OracleGateCode.toPlacedGate?, A]
-  rw [DeviceState.instruction_apply, placed]
-  apply DeviceState.ext
-  · rw [DeviceState.evolve_density]
-    change densityConj _ (pureState (ket (_, (a, ())))) = pureState (ket (_, (a, ())))
-    rw [← prodState_ket, densityConj_kronecker_pureState]
-    rw [← prodState_ket (wires addr (value ^^ H (fun _ => addr) 0)) (a, ())]
-    exact congrArg (fun ψ => pureState (prodState ψ (ket (a, ())))) q
-  · simp [basis]
+/-- No hybrid. -/
+abbrev noHybrid : ℕ → QFunctionality OracleSpec.empty (fun _ : Empty => Empty)
+    OracleSpec.empty := fun _ => QFunctionality.none
 
-abbrev Msg : Unit → Type := fun _ => List Bool
-abbrev Control : Bool → Type := fun _ => List Bool
+/-- The adversary's commands: a Hadamard, a classical network call, a Hadamard and a readout. -/
+inductive Cmd | hadamard | ping | readout
 
-abbrev service : Machine (SharedOracle.Lookup 1 1) (Msg ⊕ₒ Msg) where
-  State := Unit
-  init := pure ()
-  handle
-    | .inl () => fun _ => pure ([], ())
-    | .inr () => fun _ => do
-      let v₀ ← ProbOracleComp.query (spec := SharedOracle.Lookup 1 1) (fun _ => false)
-      let v₁ ← ProbOracleComp.query (spec := SharedOracle.Lookup 1 1) (fun _ => true)
-      return ([v₀ 0, v₁ 0], ())
+abbrev AdvPorts := QPorts (Fin 1 ⊕ Fin 0) (fun _ : Empty => Empty) OracleSpec.empty ⊕ₒ
+  netSpec (RoutedNetQ 1 Unit Unit) (RoutedNetR Unit Unit)
 
-/-- A ping returns the service's reply. An oracle request reads the actor's response wire. -/
-abbrev actor : Machine (LocalPort Msg) Control where
-  State := Unit
-  init := pure ()
-  handle cmd := fun _ => do
-    if cmd then
-      let _ ← ProbOracleComp.query (spec := LocalPort Msg) (.inl (.query, []))
-      let val ← ProbOracleComp.query (spec := LocalPort Msg) (.inl (.measure, encUnary 1))
-      return (val, ())
-    else
-      let ack ← ProbOracleComp.query (spec := LocalPort Msg) (.inr ())
-      return (ack, ())
+/-- Hadamard on the adversary's own wire. -/
+noncomputable abbrev hOp : QOp (Fin 1 ⊕ Fin 0) :=
+  ⟨1, Function.Embedding.inl, .unitary Gate.hadamard⟩
 
-abbrev EnvSpec := LocalPort Msg ⊕ₒ Control
+/-- Read the adversary's own wire. -/
+abbrev mOp : QOp (Fin 1 ⊕ Fin 0) := ⟨1, Function.Embedding.inl, .measure⟩
 
-def caller : ProbOracleComp EnvSpec (List Bool × List Bool × List Bool × List Bool) := do
-  let _ ← ProbOracleComp.query (spec := EnvSpec) (.inl (.inl (.gate, encPhaseGateCode gateHad)))
-  let ack ← ProbOracleComp.query (spec := EnvSpec) (.inr false)
-  let _ ← ProbOracleComp.query (spec := EnvSpec) (.inl (.inl (.gate, encPhaseGateCode gateHad)))
-  let phase ← ProbOracleComp.query (spec := EnvSpec) (.inl (.inl (.measure, encUnary 0)))
-  let _ ← ProbOracleComp.query (spec := EnvSpec) (.inl (.inl (.query, [])))
-  let first ← ProbOracleComp.query (spec := EnvSpec) (.inl (.inl (.measure, encUnary 1)))
-  let second ← ProbOracleComp.query (spec := EnvSpec) (.inr true)
-  return (ack, phase, first, second)
+/-- An adversary with one wire of its own, kept across activations. -/
+noncomputable abbrev phaseAdv :
+    QAdversary 1 Unit Unit Unit Unit Cmd Bool (fun _ => 0) (fun _ => 1)
+      (fun _ : Empty => Empty) OracleSpec.empty := fun _ _ =>
+  { State := Unit
+    init := pure ()
+    handle
+      | .hadamard => fun s => do
+          let _ ← ProbOracleComp.query (spec := AdvPorts) (.inl (.inl hOp))
+          pure (false, s)
+      | .ping => fun s => do
+          let _ ← ProbOracleComp.query (spec := AdvPorts) (.inr (.inr ()))
+          pure (false, s)
+      | .readout => fun s => do
+          let _ ← ProbOracleComp.query (spec := AdvPorts) (.inl (.inl hOp))
+          let b ← ProbOracleComp.query (spec := AdvPorts) (.inl (.inl mOp))
+          pure (b 0, s) }
 
-private abbrev closedService (H : Table) : Machine OracleSpec.empty (Msg ⊕ₒ Msg) where
-  State := Unit
-  init := service.init
-  handle := (SharedOracle.withTable service H).handle
+abbrev EnvPorts := qexecSpec 1 Unit Unit Cmd Bool (Fin 0) (Fin 0)
 
-private noncomputable abbrev step (H : Table) :=
-  separateHandler (z := 2) (a := 2) (Ref := Unit) (closedService H) H actor
+/-- The environment has no wires and lends none. -/
+def lend : Fin 0 ↪ Fin 0 := Function.Embedding.refl _
 
-private theorem had_step (H : Table) (s : JointRegisters 2 2 Unit Unit) :
-    step H (.inl (.inl (.gate, encPhaseGateCode gateHad))) ((), s) =
-      PMF.pure ([], (), s.instruction H (.gate gateHad)) := by
-  unfold step
-  erw [separateHandler_direct (closedService H) H actor _ (), environmentPort_device,
-    JointRegisters.firstWord_gate, PMF.pure_map]
+/-- Hadamard, an honest party call, a classical activation, then Hadamard and readout. -/
+def phaseEnv : QEnvironment 1 Unit Unit Cmd Bool (fun _ => 0) (fun _ => 0) := fun _ _ => do
+  let _ ← ProbOracleComp.query (spec := EnvPorts) (.inr (.inr ⟨.hadamard, lend⟩))
+  let _ ← ProbOracleComp.query (spec := EnvPorts) (.inr (.inl (0, ())))
+  let _ ← ProbOracleComp.query (spec := EnvPorts) (.inr (.inr ⟨.ping, lend⟩))
+  let b ← ProbOracleComp.query (spec := EnvPorts) (.inr (.inr ⟨.readout, lend⟩))
+  pure !b
 
-private theorem ping_step (H : Table) (s : JointRegisters 2 2 Unit Unit) :
-    step H (.inr false) ((), s) =
-      PMF.pure ([H (fun _ => false) 0, H (fun _ => true) 0], (), s) := by
-  unfold step
-  erw [separateHandler_activate (closedService H) H actor _ ()]
-  simp only [actor, StateT.run, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_bind,
-    ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, adversaryPort_endpoint,
-    closedService]
-  erw [SharedOracle.withTable_handle service H (.inr ()) s.serviceState]
-  simp only [service, StateT.run, ProbOracleComp.run_bind, ProbOracleComp.run_query,
-    ProbOracleComp.run_pure, pure_bind, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]
+noncomputable abbrev PhaseWorld (κ : ℕ) := world echo noHybrid phaseAdv ∅ 0 κ
 
-private theorem measure_step (H : Table) (z a : W) (i : Fin 2) :
-    step H (.inl (.inl (.measure, encUnary i.val))) ((), basis z a) =
-      PMF.pure ([z i], (), basis z a) := by
-  unfold step
-  erw [separateHandler_direct (closedService H) H actor _ (), environmentPort_device,
-    JointRegisters.firstWord_measure, read_basis,
-    PMF.pure_map, PMF.pure_map]
+/-- The only state of the world. -/
+noncomputable def phaseState (κ : ℕ) : (PhaseWorld κ).State := ((), (), PUnit.unit)
 
-private theorem first_query (H : Table) (a : W) :
-    step H (.inl (.inl (.query, []))) ((), basis (wires false false) a) =
-      PMF.pure ([], (), basis (wires false (H (fun _ => false) 0)) a) := by
-  unfold step
-  erw [separateHandler_direct (closedService H) H actor _ (), environmentPort_device,
-    JointRegisters.firstWord_query, query_basis,
-    PMF.pure_map, Bool.false_xor]
+/-- Where the adversary's own wire lies in the joint register. -/
+abbrev advWire : Fin 1 ↪ Fin 0 ⊕ Fin 1 := Function.Embedding.inl.trans (resolve lend)
 
-private theorem second_read (H : Table) (z : W) :
-    step H (.inr true) ((), basis z (wires true false)) =
-      PMF.pure ([H (fun _ => true) 0], (), basis z (wires true (H (fun _ => true) 0))) := by
-  unfold step
-  erw [separateHandler_activate (closedService H) H actor _ ()]
-  simp only [actor, StateT.run, ↓reduceIte, ProbOracleComp.runWith_bind,
-    ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, adversaryPort_device,
-    JointRegisters.secondWord_query, swap_basis, query_basis, Bool.false_xor, PMF.pure_bind]
-  erw [JointRegisters.secondWord_measure H (1 : Fin 2)]
-  simp only [swap_basis, read_basis, PMF.pure_map, PMF.pure_bind]
+theorem step_hadamard (κ : ℕ) (s : (PhaseWorld κ).State) :
+    ((PhaseWorld κ).handle (.inr (.inr ⟨.hadamard, lend⟩))).run s =
+      (fun _ => (false, s)) <$> ProbOracleComp.query (spec := QDevice (Fin 0 ⊕ Fin 1))
+        ⟨1, advWire, .unitary Gate.hadamard⟩ := by
   rfl
 
-/-- The Hadamard readout remains zero after an adversary activation and an endpoint call.
-Both coherent reads match the honest endpoint's two classical lookups. -/
-theorem phase_and_shared_table (H : Table) :
-    let initial := basis (wires false false) (wires true false)
-    SharedOracle.runFixed (z := 0) (a := 0) H service actor caller initial =
-      PMF.pure ([H (fun _ => false) 0, H (fun _ => true) 0], [false],
-        [H (fun _ => false) 0], [H (fun _ => true) 0]) := by
-  change (PMF.pure ()).bind _ = _
-  erw [PMF.pure_bind]
-  change (PMF.pure ()).bind _ = _
-  erw [PMF.pure_bind]
-  change (ProbOracleComp.runWith (step H) caller
-    ((), basis (wires false false) (wires true false))).map Prod.fst = _
-  simp only [caller, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-    ProbOracleComp.runWith_pure]
-  erw [had_step H _]
-  rw [PMF.pure_bind]
-  erw [ping_step H _]
-  rw [PMF.pure_bind]
-  erw [had_step H _]
-  rw [PMF.pure_bind, had_twice]
-  erw [measure_step H _ _ (0 : Fin 2)]
-  rw [PMF.pure_bind, first_query, PMF.pure_bind]
-  erw [measure_step H _ _ (1 : Fin 2)]
-  rw [PMF.pure_bind, second_read, PMF.pure_bind, PMF.pure_map]
+theorem step_party (κ : ℕ) (s : (PhaseWorld κ).State) :
+    ((PhaseWorld κ).handle (.inr (.inl (0, ())))).run s = pure (some (), s) := by
   rfl
 
-/-- Under uniform sampling all three views have the joint law of a single Boolean table. -/
-theorem sampled_three_way_agreement :
-    SharedOracle.runRandom (z := 0) (a := 0) service actor caller
-        (basis (wires false false) (wires true false)) =
-      (Probability.PMF.uniformOfFintype Table).map (fun H =>
-        ([H (fun _ => false) 0, H (fun _ => true) 0], [false],
-          [H (fun _ => false) 0], [H (fun _ => true) 0])) := by
-  unfold SharedOracle.runRandom
-  simp_rw [phase_and_shared_table]
+theorem step_ping (κ : ℕ) (s : (PhaseWorld κ).State) :
+    ((PhaseWorld κ).handle (.inr (.inr ⟨.ping, lend⟩))).run s = pure (false, s) := by
+  rfl
+
+theorem step_readout (κ : ℕ) (s : (PhaseWorld κ).State) :
+    ((PhaseWorld κ).handle (.inr (.inr ⟨.readout, lend⟩))).run s = (do
+      let _ ← ProbOracleComp.query (spec := QDevice (Fin 0 ⊕ Fin 1))
+        ⟨1, advWire, .unitary Gate.hadamard⟩
+      let b ← ProbOracleComp.query (spec := QDevice (Fin 0 ⊕ Fin 1)) ⟨1, advWire, .measure⟩
+      pure (b 0, s)) := by
+  rfl
+
+/-- The linked world issues exactly the adversary's three device operations. -/
+theorem run_phase (κ : ℕ) (z : List Bool) :
+    (PhaseWorld κ).runFrom (phaseEnv κ z) (phaseState κ) = (do
+      let _ ← ProbOracleComp.query (spec := QDevice (Fin 0 ⊕ Fin 1))
+        ⟨1, advWire, .unitary Gate.hadamard⟩
+      let _ ← ProbOracleComp.query (spec := QDevice (Fin 0 ⊕ Fin 1))
+        ⟨1, advWire, .unitary Gate.hadamard⟩
+      let b ← ProbOracleComp.query (spec := QDevice (Fin 0 ⊕ Fin 1)) ⟨1, advWire, .measure⟩
+      pure (!b 0, phaseState κ)) := by
+  simp only [phaseEnv, Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure]
+  rw [step_hadamard]
+  simp only [bind_map_left]
+  rw [step_party]
+  simp only [pure_bind]
+  rw [step_ping]
+  simp only [pure_bind]
+  rw [step_readout]
+  simp only [bind_assoc, pure_bind]
+
+/-! ### Results -/
+
+/-- **The phase survives the activations in between.** For every joint initial state, entangled
+with any reference, the readout after the two Hadamards has the law of the adversary's wire in the
+initial state. -/
+theorem phase_preserved (κ : ℕ) (z : List Bool) {Ref : Type} [Fintype Ref] [DecidableEq Ref]
+    (ρ : QInit 0 1 Ref) :
+    qexec echo noHybrid phaseAdv ∅ phaseEnv κ z ρ =
+      (ρ.measure (fun x => x ∘ (advWire.trans finSumFinEquiv.toEmbedding))).map
+        (fun p => !p.1 0) := by
+  unfold qexec
+  rw [link_of_init _ (phaseState κ) rfl, run_phase]
+  simp only [map_bind, map_pure, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+    ProbOracleComp.runWith_pure, jointHandler_unitary, jointHandler_measure, PMF.pure_bind]
+  rw [← DeviceState.evolve_mul, ← map_mul, Gate.hadamard_mul_self, map_one,
+    DeviceState.evolve_one]
+  exact map_bind_pure _ _
+
+/-- **Interference is visible.** From `|0⟩` the readout is `0` with certainty, so the environment
+outputs `true`. -/
+theorem phase_interference (κ : ℕ) (z : List Bool) :
+    qexec echo noHybrid phaseAdv ∅ phaseEnv κ z (basis (fun _ => false)) = PMF.pure true := by
+  rw [phase_preserved, measure_basis, PMF.pure_map]
   rfl
 
 end CslibFrontierTests.Crypto.UCQuantumRouting

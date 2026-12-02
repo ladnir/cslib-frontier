@@ -34,6 +34,8 @@ On a classical machine (`QMachine.ofMachine`), a combinator is the classical one
 
 * `QMachine.liftRight_ofMachine`, `QMachine.routeCorrupt_ofMachine`: on classical machines, the
   combinators are the classical ones.
+* `QMachine.liftRight_handle_inl`, `QMachine.routeCorrupt_handle_inl_of_notMem`,
+  `QMachine.gLiftAdversary_handle_adv` and their siblings: the combinators, call by call.
 -/
 
 public section
@@ -91,7 +93,42 @@ re-lent, without being intercepted. -/
         (spec := QPorts (O ⊕ LR i) (Sum.elim LL LR) (L ⊕ₒ R))
         (.inr ⟨.inr i, Function.Embedding.inr⟩))
 
+@[simp] theorem liftRight_handle_inl (LL : ιL → Type) (L : ιL → Type) (M : QMachine O LR R LE E)
+    (p : ιL) (s : (M.liftRight LL L).State) :
+    ((M.liftRight LL L).handle (.inl p)).run s = (fun a => (a, s)) <$> ProbOracleComp.query
+      (spec := QPorts (O ⊕ Sum.elim LL LE (.inl p)) (Sum.elim LL LR) (L ⊕ₒ R))
+      (.inr ⟨.inl p, Function.Embedding.inr⟩) :=
+  (StateT.run_lift _ _).trans (bind_pure_comp _ _)
+
+@[simp] theorem liftRight_handle_inr (LL : ιL → Type) (L : ιL → Type) (M : QMachine O LR R LE E)
+    (q : ιE) (s : (M.liftRight LL L).State) :
+    ((M.liftRight LL L).handle (.inr q)).run s =
+      ProbOracleComp.simulate (liftImports LL L) ((M.handle q).run s) :=
+  rfl
+
+@[simp] theorem shareRight_handle_inl (M : QMachine O LI I LE E) (q : ιE) :
+    M.shareRight.handle (.inl q) = M.handle q :=
+  rfl
+
+@[simp] theorem shareRight_handle_inr (M : QMachine O LI I LE E) (i : ιI)
+    (s : M.shareRight.State) :
+    (M.shareRight.handle (.inr i)).run s = (fun a => (a, s)) <$>
+      ProbOracleComp.query (spec := QPorts (O ⊕ Sum.elim LE LI (.inr i)) LI I)
+        (.inr ⟨i, Function.Embedding.inr⟩) :=
+  (StateT.run_lift _ _).trans (bind_pure_comp _ _)
+
 end QMachine
+
+@[simp] theorem liftImports_inl (LL : ιL → Type) (L : ιL → Type) {V : Type} (op : QOp V) :
+    liftImports (LR := LR) (R := R) LL L (.inl op) =
+      ProbOracleComp.query (spec := QPorts V (Sum.elim LL LR) (L ⊕ₒ R)) (.inl op) :=
+  rfl
+
+@[simp] theorem liftImports_inr (LL : ιL → Type) (L : ιL → Type) {V : Type} (g : ιR)
+    (e : LR g ↪ V) :
+    liftImports (R := R) LL L (.inr ⟨g, e⟩) =
+      ProbOracleComp.query (spec := QPorts V (Sum.elim LL LR) (L ⊕ₒ R)) (.inr ⟨.inr g, e⟩) :=
+  rfl
 
 /-! ### Corruption routing and hybrids -/
 
@@ -117,6 +154,46 @@ party's input, what that party's port lends. -/
     | .inr (.inr q) =>
         (Sum.inr <$> P.handle (.inr q) :
           StateT P.State (ProbOracleComp (QPorts (O ⊕ LN q) LI I)) (RoutedNetR Out NetR))
+
+section RouteCorrupt
+
+variable (C : Finset (Fin n))
+  (P : QMachine O LI I (Sum.elim LP LN) (protocolSpec n In Out NetQ NetR))
+
+/-- An honest party's input reaches the protocol. -/
+@[simp] theorem QMachine.routeCorrupt_handle_inl_of_notMem {i : Fin n} (hi : i ∉ C) (x : In) :
+    (P.routeCorrupt C).handle (.inl (i, x)) = P.handle (.inl (i, x)) := by
+  simp only [QMachine.routeCorrupt, hi, ↓reduceIte]
+  rfl
+
+/-- A corrupted party's input is refused: the adversary speaks for that party. -/
+@[simp] theorem QMachine.routeCorrupt_handle_inl_of_mem {i : Fin n} (hi : i ∈ C) (x : In) :
+    (P.routeCorrupt C).handle (.inl (i, x)) = pure none := by
+  simp only [QMachine.routeCorrupt, hi, ↓reduceIte]
+  rfl
+
+/-- The adversary's input for a corrupted party reaches the protocol, with its lending. -/
+@[simp] theorem QMachine.routeCorrupt_handle_inr_inl_of_mem {i : Fin n} (hi : i ∈ C) (x : In) :
+    (P.routeCorrupt C).handle (.inr (.inl (i, x))) =
+      (Sum.inl <$> P.handle (.inl (i, x)) :
+        StateT P.State (ProbOracleComp (QPorts (O ⊕ LP (i, x)) LI I)) (RoutedNetR Out NetR)) := by
+  simp only [QMachine.routeCorrupt, hi, ↓reduceIte]
+  rfl
+
+/-- The adversary's input for an honest party is refused. -/
+@[simp] theorem QMachine.routeCorrupt_handle_inr_inl_of_notMem {i : Fin n} (hi : i ∉ C)
+    (x : In) : (P.routeCorrupt C).handle (.inr (.inl (i, x))) = pure (.inl none) := by
+  simp only [QMachine.routeCorrupt, hi, ↓reduceIte]
+  rfl
+
+/-- A network call reaches the protocol's network port, with its lending. -/
+@[simp] theorem QMachine.routeCorrupt_handle_inr_inr (q : NetQ) :
+    (P.routeCorrupt C).handle (.inr (.inr q)) =
+      (Sum.inr <$> P.handle (.inr q) :
+        StateT P.State (ProbOracleComp (QPorts (O ⊕ LN q) LI I)) (RoutedNetR Out NetR)) :=
+  rfl
+
+end RouteCorrupt
 
 variable {SubIn SubOut NQ NR : Type} {LS : Fin n × SubIn → Type} {LNQ : NQ → Type}
 
@@ -198,6 +275,62 @@ adversary, re-lent. -/
         (spec := QPorts (O ⊕ LG g) (Sum.elim (Sum.elim LP LN) LG)
           (protocolSpec n In Out NetQ NetR ⊕ₒ GSpec))
         (.inr ⟨.inr g, Function.Embedding.inr⟩))
+
+@[simp] theorem liftNetImportsWithG_inl (op : QOp V) :
+    liftNetImportsWithG (n := n) (In := In) (Out := Out) (LP := LP) (LN := LN) (LG := LG)
+        (NetR := NetR) (GSpec := GSpec) (.inl op) =
+      ProbOracleComp.query (spec := QPorts V (Sum.elim (Sum.elim LP LN) LG)
+        (protocolSpec n In Out NetQ NetR ⊕ₒ GSpec)) (.inl op) :=
+  rfl
+
+@[simp] theorem liftNetImportsWithG_net (nq : NetQ) (e : LN nq ↪ V) :
+    liftNetImportsWithG (n := n) (In := In) (Out := Out) (LP := LP) (LG := LG) (NetR := NetR)
+        (GSpec := GSpec) (.inr ⟨.inl nq, e⟩) =
+      ProbOracleComp.query (spec := QPorts V (Sum.elim (Sum.elim LP LN) LG)
+        (protocolSpec n In Out NetQ NetR ⊕ₒ GSpec)) (.inr ⟨.inl (.inr nq), e⟩) :=
+  rfl
+
+@[simp] theorem liftNetImportsWithG_setup (g : ιG) (e : LG g ↪ V) :
+    liftNetImportsWithG (n := n) (In := In) (Out := Out) (LP := LP) (LN := LN) (NetR := NetR)
+        (GSpec := GSpec) (.inr ⟨.inr g, e⟩) =
+      ProbOracleComp.query (spec := QPorts V (Sum.elim (Sum.elim LP LN) LG)
+        (protocolSpec n In Out NetQ NetR ⊕ₒ GSpec)) (.inr ⟨.inr g, e⟩) :=
+  rfl
+
+namespace QMachine
+
+variable (A : QMachine O (Sum.elim LN LG) (netSpec NetQ NetR ⊕ₒ GSpec) LAdv (netSpec AdvQ AdvR))
+
+/-- A party call passes by the adversary, re-lent. -/
+@[simp] theorem gLiftAdversary_handle_party (p : Fin n × In)
+    (s : (A.gLiftAdversary (LP := LP) (In := In) (Out := Out)).State) :
+    ((A.gLiftAdversary (LP := LP) (In := In) (Out := Out)).handle (.inl (.inl p))).run s =
+      (fun a => (a, s)) <$> ProbOracleComp.query
+        (spec := QPorts (O ⊕ Sum.elim (Sum.elim LP LAdv) LG (.inl (.inl p)))
+          (Sum.elim (Sum.elim LP LN) LG) (protocolSpec n In Out NetQ NetR ⊕ₒ GSpec))
+        (.inr ⟨.inl (.inl p), Function.Embedding.inr⟩) :=
+  (StateT.run_lift _ _).trans (bind_pure_comp _ _)
+
+/-- An adversary activation runs the adversary, its network calls going to the protocol's network
+port and its calls of the setup to the setup. -/
+@[simp] theorem gLiftAdversary_handle_adv (q : AdvQ)
+    (s : (A.gLiftAdversary (LP := LP) (In := In) (Out := Out)).State) :
+    ((A.gLiftAdversary (LP := LP) (In := In) (Out := Out)).handle (.inl (.inr q))).run s =
+      ProbOracleComp.simulate (liftNetImportsWithG (LP := LP) (In := In) (Out := Out) (n := n))
+        ((A.handle q).run s) :=
+  rfl
+
+/-- A call of the setup passes by the adversary, re-lent. -/
+@[simp] theorem gLiftAdversary_handle_setup (g : ιG)
+    (s : (A.gLiftAdversary (LP := LP) (In := In) (Out := Out)).State) :
+    ((A.gLiftAdversary (LP := LP) (In := In) (Out := Out)).handle (.inr g)).run s =
+      (fun a => (a, s)) <$> ProbOracleComp.query
+        (spec := QPorts (O ⊕ Sum.elim (Sum.elim LP LAdv) LG (.inr g))
+          (Sum.elim (Sum.elim LP LN) LG) (protocolSpec n In Out NetQ NetR ⊕ₒ GSpec))
+        (.inr ⟨.inr g, Function.Embedding.inr⟩) :=
+  (StateT.run_lift _ _).trans (bind_pure_comp _ _)
+
+end QMachine
 
 end Global
 

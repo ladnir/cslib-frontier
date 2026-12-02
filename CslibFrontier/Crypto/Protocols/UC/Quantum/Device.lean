@@ -55,6 +55,7 @@ these ports therefore bound calls, not time: they are query- and call-bounded no
 * `QInit.reindex`, `QInit.Off`, `QInit.wireSplit`: moving wires between a register and its
   reference.
 * `embedMatrix`, `zeroIndex`, `zeroExtend`, `noWires`: fresh wires in state `|0⟩`.
+* `basis`: computational basis states, for computing executions on classical inputs.
 
 ## Main results
 
@@ -64,6 +65,8 @@ these ports therefore bound calls, not time: they are query- and call-bounded no
 * `runWith_reference`: the output law of a device program depends only on the reduced state of
   the wires (and the service state), not on the reference.
 * `embedMatrix_isometry`, `zeroIndex_injective`: appending fresh wires is an isometry.
+* `zeroExtend_basis`, `measure_basis`, `evolve_basis_ofPerm`: fresh wires, readouts and
+  classical reversible gates on basis states.
 -/
 
 public section
@@ -83,8 +86,10 @@ inductive QAction (k : ℕ) : Type where
   /-- Measure the `k` wires in the computational basis. -/
   | measure
 
-/-- A unitary returns nothing; a measurement returns its `k` outcome bits. -/
-@[expose] def QAction.Reply {k : ℕ} : QAction k → Type
+/-- A unitary returns nothing; a measurement returns its `k` outcome bits. It is reducible, so the
+reply type of a concrete operation is reducibly `Unit` or `Fin k → Bool`, and lemmas about readouts
+apply to device replies without unfolding. -/
+abbrev QAction.Reply {k : ℕ} : QAction k → Type
   | .unitary _ => Unit
   | .measure => Fin k → Bool
 
@@ -503,5 +508,62 @@ as the conjugation of `ρ` by the isometry `zeroIndex b`. Machine registers star
 has no wires. -/
 @[expose] noncomputable def noWires : DeviceState 0 Unit Unit :=
   ⟨1, ⟨Matrix.PosSemidef.one, by simp [Matrix.trace_one]⟩, ()⟩
+
+/-- Appending wires in state `0` to wires in state `0`. -/
+@[simp] theorem zeroIndex_zeros {a : ℕ} (b : ℕ) :
+    zeroIndex (a := a) b (fun _ => false) = fun _ => false := by
+  funext i
+  induction i using Fin.addCases <;> simp [zeroIndex]
+
+/-! ### Basis states -/
+
+/-- The computational basis state `|x⟩` of `N` wires, with the trivial reference. -/
+@[expose] noncomputable def basis {N : ℕ} (x : Fin N → Bool) : DeviceState N Unit Unit :=
+  ⟨pureState (ket (x, ())), isDensityMatrix_pureState (norm_ket _), ()⟩
+
+/-- Appending fresh wires to a basis state gives the basis state with zeros appended. -/
+@[simp] theorem zeroExtend_basis {a : ℕ} (x : Fin a → Bool) (b : ℕ) :
+    zeroExtend (basis x) b = basis (zeroIndex b x) := by
+  apply DeviceState.ext
+  · change densityConj _ (pureState _) = pureState _
+    rw [densityConj_pureState]
+    congr 1
+    ext ⟨u, ⟨⟩⟩
+    simp only [Matrix.toEuclideanLin, Matrix.toLpLin_apply, Matrix.mulVec, dotProduct,
+      embedMatrix, ket_apply, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ,
+      ↓reduceIte, Prod.map_apply, id_eq]
+  · rfl
+
+/-- **Reading out a basis state** returns the readout of its bits with certainty, and leaves the
+state unchanged. -/
+@[simp] theorem measure_basis {N : ℕ} {O : Type} [DecidableEq O] (x : Fin N → Bool)
+    (read : (Fin N → Bool) → O) : (basis x).measure read = PMF.pure (read x, basis x) := by
+  apply DeviceState.measure_eq_pure_of_branch
+  ext ⟨u, _⟩ ⟨v, _⟩
+  rw [classicalDensityBranch_apply]
+  simp only [basis, pureState_apply, ket_apply, Function.comp_apply, Prod.mk.injEq, and_true]
+  split_ifs <;> simp_all
+
+/-- **A classical reversible gate on a basis state**: a placed permutation gate sends the basis
+state `x` to the basis state `y` whose bits on the gate's wires are the permuted bits of `x` there,
+and which agrees with `x` elsewhere. -/
+theorem evolve_basis_ofPerm {N k : ℕ} (w : Fin k ↪ Fin N) (σ : Equiv.Perm (Fin k → Bool))
+    (x y : Fin N → Bool) (hy : ∀ i, y (w i) = σ (x ∘ w) i)
+    (hoff : ∀ j, (¬∃ i, w i = j) → y j = x j) :
+    (basis x).evolve (place w (Gate.ofPerm σ)) = basis y := by
+  have hy' : (splitEquiv w).symm (σ (x ∘ w), (splitEquiv w x).2) = y := by
+    funext j
+    by_cases hj : ∃ i, w i = j
+    · obtain ⟨i, rfl⟩ := hj
+      rw [splitEquiv_symm_apply_wire, hy]
+    · rw [splitEquiv_symm_apply_of_not _ _ _ _ hj, hoff j hj, splitEquiv_apply_snd]
+  apply DeviceState.ext
+  · rw [DeviceState.evolve_density]
+    simp only [basis]
+    rw [← prodState_ket x (), densityConj_kronecker_pureState, ← prodState_ket y ()]
+    congr 2
+    rw [← hy', ← PlacedGate.eval_ofPerm_ket σ w x]
+    rfl
+  · rfl
 
 end Cslib.Crypto.Protocols.UC.Quantum

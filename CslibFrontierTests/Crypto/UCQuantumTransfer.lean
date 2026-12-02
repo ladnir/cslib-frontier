@@ -33,72 +33,6 @@ namespace CslibFrontierTests.Crypto.UCQuantumTransfer
 
 open Cslib Cslib.Quantum Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.Quantum
 
-/-! ### Helpers -/
-
-/-- A unitary on the closed register. -/
-private theorem closedHandler_unitary {V : Type} [Wires V] {k : ℕ} (w : Fin k ↪ V) (U : Gate k)
-    (s : DeviceState (Wires.card V) Unit Unit) :
-    closedHandler V (.inl ⟨k, w, .unitary U⟩) s =
-      PMF.pure (α := (QPorts V (fun _ : Empty => Empty) OracleSpec.empty)
-          (.inl ⟨k, w, .unitary U⟩) × DeviceState (Wires.card V) Unit Unit)
-        ((), s.evolve (place (w.trans Wires.equiv.toEmbedding) U)) :=
-  rfl
-
-/-- A measurement on the closed register. -/
-private theorem closedHandler_measure {V : Type} [Wires V] {k : ℕ} (w : Fin k ↪ V)
-    (s : DeviceState (Wires.card V) Unit Unit) :
-    closedHandler V (.inl ⟨k, w, .measure⟩) s =
-      @DeviceState.measure _ _ _ _ _
-        ((QPorts V (fun _ : Empty => Empty) OracleSpec.empty) (.inl ⟨k, w, .measure⟩))
-        (inferInstanceAs (DecidableEq (Fin k → Bool)))
-        (fun x => x ∘ (w.trans Wires.equiv.toEmbedding)) s :=
-  rfl
-
-/-- A computational basis state with a trivial reference. -/
-noncomputable def basis {N : ℕ} (x : Fin N → Bool) : DeviceState N Unit Unit :=
-  ⟨pureState (ket (x, ())), isDensityMatrix_pureState (norm_ket _), ()⟩
-
-/-- Appending wires in `|0⟩` to a basis state gives the basis state with zeros appended. -/
-private theorem zeroExtend_basis {a : ℕ} (b : ℕ) (x : Fin a → Bool) :
-    zeroExtend (basis x) b = basis (zeroIndex b x) := by
-  apply DeviceState.ext
-  · change densityConj (embedMatrix (Prod.map (zeroIndex b) (id : Unit → Unit)))
-      (pureState (ket (x, ()))) = pureState (ket (zeroIndex b x, ()))
-    rw [densityConj_pureState]
-    congr 1
-    ext p
-    simp [Matrix.toEuclideanLin, Matrix.mulVec, dotProduct, embedMatrix, ket_apply]
-  · rfl
-
-theorem measure_basis {N : ℕ} {O : Type} {_ : DecidableEq O} (x : Fin N → Bool)
-    (read : (Fin N → Bool) → O) : (basis x).measure read = PMF.pure (read x, basis x) := by
-  apply DeviceState.measure_eq_pure_of_branch
-  ext ⟨u, _⟩ ⟨v, _⟩
-  rw [classicalDensityBranch_apply]
-  simp only [basis, pureState_apply, ket_apply, Function.comp_apply, Prod.mk.injEq, and_true]
-  split_ifs <;> simp_all
-
-/-- A placed classical reversible gate sends a basis state to the basis state `y` that agrees with
-the permuted bits on the gate's wires and with the old ones elsewhere. -/
-theorem evolve_basis_ofPerm {N k : ℕ} (w : Fin k ↪ Fin N) (σ : Equiv.Perm (Fin k → Bool))
-    (x y : Fin N → Bool) (hy : ∀ i, y (w i) = σ (x ∘ w) i)
-    (hoff : ∀ j, (¬∃ i, w i = j) → y j = x j) :
-    (basis x).evolve (place w (Gate.ofPerm σ)) = basis y := by
-  have hy' : (splitEquiv w).symm (σ (x ∘ w), (splitEquiv w x).2) = y := by
-    funext j
-    by_cases hj : ∃ i, w i = j
-    · obtain ⟨i, rfl⟩ := hj
-      rw [splitEquiv_symm_apply_wire, hy]
-    · rw [splitEquiv_symm_apply_of_not _ _ _ _ hj, hoff j hj, splitEquiv_apply_snd]
-  apply DeviceState.ext
-  · rw [DeviceState.evolve_density]
-    simp only [basis]
-    rw [← prodState_ket x (), densityConj_kronecker_pureState, ← prodState_ket y ()]
-    congr 2
-    rw [← hy', ← PlacedGate.eval_ofPerm_ket σ w x]
-    rfl
-  · rfl
-
 /-! ### The protocol and the adversary -/
 
 /-- One party that answers every input, and a network port that answers every query. -/
@@ -226,23 +160,16 @@ abbrev Sys := Fin 1 ⊕ (Fin 1 ⊕ Empty)
 noncomputable abbrev TSys (κ : ℕ) := (qexecMachine echoQ holder κ ∅).host (Fin 1)
 
 /-- The only state of the closed system. -/
-def sysState (κ : ℕ) : (TSys κ).State := ((), ())
+def sysState (κ : ℕ) : (qexecMachine echoQ holder κ ∅).State := ((), ())
 
 /-- The device of the joint register. -/
 abbrev SysPorts := QPorts Sys (fun _ : Empty => Empty) OracleSpec.empty
 
-/-- Where an adversary activation's wires, its own (`OA`) and those lent by `e`, lie in the joint
-register: the wiring of `qexecMachine` (`liftRight`, then `comp` with the protocol) and of
-`host`. -/
-abbrev advWires {OA OP L WZ : Type} (e : L ↪ WZ) : OA ⊕ L ↪ WZ ⊕ (OA ⊕ OP) :=
-  (resolve (Function.Embedding.refl L)).trans (Function.Embedding.inl.trans
-    (((Equiv.sumAssoc L OA OP).trans (Equiv.sumComm _ _)).toEmbedding.trans (resolve e)))
-
 /-- Where the swapped pair lies in the joint register. -/
-abbrev swapWires : Fin 2 ↪ Sys := ownLent.trans (advWires (OP := Empty) lend)
+abbrev swapWires : Fin 2 ↪ Sys := ownLent.trans (outerWires (OP := Empty) lend)
 
 /-- Where the adversary's wire lies in the joint register. -/
-abbrev advWire : Fin 1 ↪ Sys := Function.Embedding.inl.trans (advWires (OP := Empty) lend)
+abbrev advWire : Fin 1 ↪ Sys := Function.Embedding.inl.trans (outerWires (OP := Empty) lend)
 
 /-- Where the environment's wire lies in the joint register. -/
 abbrev envWire : Fin 1 ↪ Sys := (Function.Embedding.refl _).trans Function.Embedding.inl
@@ -312,20 +239,11 @@ theorem swap_basis (b c : Bool) :
 gives the wire back, the environment reads `b`. -/
 theorem transfer_basis (κ : ℕ) (z : List Bool) (b : Bool) (f : Bool → Bool → Bool → Bool) :
     qexec echoQ holder ∅ (transferEnv b f) κ z = PMF.pure (f false b b) := by
-  change (ProbOracleComp.runWith (closedHandler Sys)
-    (Prod.fst <$> (TSys κ).runFrom (transferProg f) (sysState κ))
-    (zeroExtend (basis ![b]) (Wires.card (Fin 1 ⊕ Empty)))).map Prod.fst = _
-  rw [run_transfer, zeroExtend_basis, zeroIndex_one]
+  rw [qexec_of_init_pure _ _ _ _ _ _ (sysState κ) rfl, run_transfer, zeroExtend_basis,
+    zeroIndex_one]
   simp only [map_bind, map_pure, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-    ProbOracleComp.runWith_pure, closedHandler_unitary, closedHandler_measure, PMF.pure_bind]
-  rw [swap_basis]
-  erw [measure_basis]
-  simp only [PMF.pure_bind]
-  erw [measure_basis]
-  simp only [PMF.pure_bind]
-  rw [swap_basis]
-  erw [measure_basis]
-  simp only [PMF.pure_bind, PMF.pure_map]
+    ProbOracleComp.runWith_pure, closedHandler_unitary, closedHandler_measure, PMF.pure_bind,
+    swap_basis, measure_basis, PMF.pure_map]
   rfl
 
 /-! ### The state survives the round trip -/
@@ -346,13 +264,8 @@ wire with no round trip. -/
 theorem roundTrip_preserves (κ : ℕ) (z : List Bool) (ρ : DeviceState 1 Unit Unit) (U : Gate 1) :
     qexec echoQ holder ∅ (envOf ρ (roundTripProg U)) κ z =
       qexec echoQ holder ∅ (envOf ρ (keepProg U)) κ z := by
-  change (ProbOracleComp.runWith (closedHandler Sys)
-      (Prod.fst <$> (TSys κ).runFrom (roundTripProg U) (sysState κ))
-      (zeroExtend ρ (Wires.card (Fin 1 ⊕ Empty)))).map Prod.fst =
-    (ProbOracleComp.runWith (closedHandler Sys)
-      (Prod.fst <$> (TSys κ).runFrom (keepProg U) (sysState κ))
-      (zeroExtend ρ (Wires.card (Fin 1 ⊕ Empty)))).map Prod.fst
-  rw [run_roundTrip, run_keep]
+  rw [qexec_of_init_pure _ _ _ _ _ _ (sysState κ) rfl,
+    qexec_of_init_pure _ _ _ _ _ _ (sysState κ) rfl, run_roundTrip, run_keep]
   simp only [map_bind, map_pure, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
     ProbOracleComp.runWith_pure, closedHandler_unitary, closedHandler_measure, PMF.pure_bind]
   rw [← DeviceState.evolve_mul (place (swapWires.trans Wires.equiv.toEmbedding) swapGate)

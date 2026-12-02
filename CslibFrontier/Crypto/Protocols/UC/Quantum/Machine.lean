@@ -35,12 +35,19 @@ caller and the machine is placed in a finite register (`Wires`), the machine's w
 * `QMachine.host`, `QMachine.comp`, `QMachine.ofMachine`, `QMachine.IsBounded`.
 * `liftC`: a classical call, lending no wires.
 * `Wires`, `closedHandler`, `QMachine.run`: closing the device.
+* `compWires`, `outerWires`, `innerWires`, `QMachine.below`: the wires of an activation in a
+  composition, and the inner machine as one activation of the outer machine sees it.
 
 ## Main results
 
 * `QMachine.host_runFrom_wireMap`: `host` is natural in the caller's wires.
 * `QMachine.host_comp_handle`, `QMachine.host_comp_link`: hosting a composition is composing the
   hosts, up to the order of the wires.
+* `QMachine.comp_handle_run_below`, `QMachine.host_comp_handle_inr`: one activation of a
+  composition, hosted or not, is the outer activation run against the inner machine below it.
+* `closedHandler_unitary`, `closedHandler_measure`: the closed device, call by call.
+* `QMachine.run_eq_bind`, `QMachine.run_of_init_pure`, `QMachine.run_of_init_map`: running against a
+  closed machine, from its initial state.
 * `QMachine.ofMachine_host_runFrom`, `QMachine.ofMachine_host_link`: a hosted classical machine
   answers classical calls as the machine does.
 -/
@@ -83,11 +90,28 @@ variable {O OA OP : Type} {ιI ιJ ιE : Type} {LI : ιI → Type} {I : ιI → 
   | .inl op => ProbOracleComp.query (spec := QPorts V' L Q) (.inl (op.map f))
   | .inr ⟨g, e⟩ => ProbOracleComp.query (spec := QPorts V' L Q) (.inr ⟨g, e.trans f⟩)
 
+/-- A device call renamed by `wireMap` is the device call on the renamed wires. -/
+@[simp] theorem wireMap_inl {ι : Type} {L Q : ι → Type} {V V' : Type} (f : V ↪ V') (op : QOp V) :
+    wireMap (L := L) (Q := Q) f (.inl op) =
+      ProbOracleComp.query (spec := QPorts V' L Q) (.inl (op.map f)) := rfl
+
+/-- A port call renamed by `wireMap` lends the renamed wires. -/
+@[simp] theorem wireMap_inr {ι : Type} {L Q : ι → Type} {V V' : Type} (f : V ↪ V') (g : ι)
+    (e : L g ↪ V) :
+    wireMap (L := L) (Q := Q) f (.inr ⟨g, e⟩) =
+      ProbOracleComp.query (spec := QPorts V' L Q) (.inr ⟨g, e.trans f⟩) := rfl
+
 /-- Where an activation's wires lie below a caller with wires `WC`, for a call lending `e`: its own
 wires on the right of the caller's, its lent wires at `e`. Injective by construction. -/
 @[expose] def resolve {LE' WC : Type} (e : LE' ↪ WC) : O ⊕ LE' ↪ WC ⊕ O :=
   (Function.Embedding.sumMap (Function.Embedding.refl O) e).trans
     (Equiv.sumComm O WC).toEmbedding
+
+@[simp] theorem resolve_inl {LE' WC : Type} (e : LE' ↪ WC) (o : O) :
+    resolve e (.inl o) = .inr o := rfl
+
+@[simp] theorem resolve_inr {LE' WC : Type} (e : LE' ↪ WC) (l : LE') :
+    resolve (O := O) e (.inr l) = .inl (e l) := rfl
 
 namespace QMachine
 
@@ -238,6 +262,128 @@ theorem host_comp_link (A : QMachine OA LJ J LE E) (P : QMachine OP LI I LJ J)
 
 end QMachine
 
+/-! ### Stepping a composition -/
+
+/-- Where `comp` puts the wires of an activation of its outer machine: the outer machine's own wires
+among the composition's register `OA ⊕ OP`, and the wires lent to the activation after them. -/
+@[expose] def compWires {OA OP L : Type} : OA ⊕ L ↪ (OA ⊕ OP) ⊕ L :=
+  (resolve (Function.Embedding.refl L)).trans (Function.Embedding.inl.trans
+    ((Equiv.sumAssoc L OA OP).trans (Equiv.sumComm _ _)).toEmbedding)
+
+/-- Where the outer machine of a composition hosted below a caller with wires `WC` puts the wires of
+an activation lent `e`, in the joint register `WC ⊕ (OA ⊕ OP)`: its own wires among the outer
+register, its lent wires at `e`. In the UC execution the outer machine is the adversary. -/
+@[expose] def outerWires {OA OP L WC : Type} (e : L ↪ WC) : OA ⊕ L ↪ WC ⊕ (OA ⊕ OP) :=
+  compWires.trans (resolve e)
+
+/-- Where the inner machine of a composition puts the wires of an activation called by an outer
+activation with lending `f`, when the composition's register and the outer activation's lent wires
+are placed by `ρ`: the inner machine's own wires among its register, the lent wires where `f` and
+`ρ` put them. -/
+@[expose] def innerWires {OA OP L L' V : Type} (ρ : (OA ⊕ OP) ⊕ L ↪ V) (f : L' ↪ OA ⊕ L) :
+    OP ⊕ L' ↪ V :=
+  (resolve (f.trans (resolve (Function.Embedding.refl L)))).trans
+    (((Equiv.sumAssoc L OA OP).trans (Equiv.sumComm _ _)).toEmbedding.trans ρ)
+
+@[simp] theorem compWires_inl {OA OP L : Type} (a : OA) :
+    compWires (OP := OP) (L := L) (.inl a) = .inl (.inl a) := rfl
+
+@[simp] theorem compWires_inr {OA OP L : Type} (l : L) :
+    compWires (OA := OA) (OP := OP) (.inr l) = .inr l := rfl
+
+@[simp] theorem outerWires_inl {OA OP L WC : Type} (e : L ↪ WC) (a : OA) :
+    outerWires (OP := OP) e (.inl a) = .inr (.inl a) := rfl
+
+@[simp] theorem outerWires_inr {OA OP L WC : Type} (e : L ↪ WC) (l : L) :
+    outerWires (OA := OA) (OP := OP) e (.inr l) = .inl (e l) := rfl
+
+@[simp] theorem innerWires_inl {OA OP L L' V : Type} (ρ : (OA ⊕ OP) ⊕ L ↪ V)
+    (f : L' ↪ OA ⊕ L) (p : OP) : innerWires ρ f (.inl p) = ρ (.inl (.inr p)) := rfl
+
+namespace QMachine
+
+/-- The inner machine `P` of a composition `A.comp P`, as one activation of `A` sees it: a cslib
+`Machine` over the device of the register `V` in which the composition's register and the
+activation's lent wires are placed by `ρ`. The activation's device calls act on
+`compWires.trans ρ`, and its calls of `P`'s ports run `P`'s activation on `innerWires ρ`. A
+composition hosted below a caller lending `e` has `ρ = resolve e` (`host_comp_handle_inr`); a
+composition by itself has `ρ = refl` (`comp_handle_run_below`). Classically this is `P` itself, as
+in `Machine.comp`. -/
+@[expose, reducible] def below (P : QMachine OP LI I LJ J) (OA : Type) {L V : Type}
+    (ρ : (OA ⊕ OP) ⊕ L ↪ V) : Machine (QPorts V LI I) (QPorts (OA ⊕ L) LJ J) where
+  State := P.State
+  init := P.init
+  handle
+    | .inl op => StateT.lift (ProbOracleComp.query (spec := QPorts V LI I)
+        (.inl (op.map (compWires.trans ρ))))
+    | .inr ⟨j, f⟩ => fun s =>
+        ProbOracleComp.simulate (wireMap (innerWires ρ f)) ((P.handle j).run s)
+
+/-- A device call of the outer activation acts on its wires `compWires.trans ρ`. -/
+@[simp] theorem below_handle_inl (P : QMachine OP LI I LJ J) (OA : Type) {L V : Type}
+    (ρ : (OA ⊕ OP) ⊕ L ↪ V) (op : QOp (OA ⊕ L)) (s : P.State) :
+    ((P.below OA ρ).handle (.inl op)).run s = (fun a => (a, s)) <$>
+      ProbOracleComp.query (spec := QPorts V LI I) (.inl (op.map (compWires.trans ρ))) :=
+  (StateT.run_lift _ _).trans (bind_pure_comp _ _)
+
+/-- A port call of the outer activation runs the inner machine's activation on `innerWires`. -/
+@[simp] theorem below_handle_inr (P : QMachine OP LI I LJ J) (OA : Type) {L V : Type}
+    (ρ : (OA ⊕ OP) ⊕ L ↪ V) (j : ιJ) (f : LJ j ↪ OA ⊕ L) (s : P.State) :
+    ((P.below OA ρ).handle (.inr ⟨j, f⟩)).run s =
+      ProbOracleComp.simulate (wireMap (innerWires ρ f)) ((P.handle j).run s) :=
+  rfl
+
+/-- The inner machine hosted beside the outer activation's wires, with the composition's register
+placed by `ρ`, is `below`. -/
+theorem simulate_host_runFrom (P : QMachine OP LI I LJ J) {L V β : Type}
+    (ρ : (OA ⊕ OP) ⊕ L ↪ V) (Y : ProbOracleComp (QPorts (OA ⊕ L) LJ J) β) (s : P.State) :
+    ProbOracleComp.simulate
+        (wireMap (((Equiv.sumAssoc L OA OP).trans (Equiv.sumComm _ _)).toEmbedding.trans ρ))
+        ((P.host (L ⊕ OA)).runFrom
+          (ProbOracleComp.simulate (wireMap (resolve (Function.Embedding.refl L))) Y) s) =
+      (P.below OA ρ).runFrom Y s := by
+  refine (((Machine.runFrom_simulate (P.below OA ρ) (P.host (L ⊕ OA)) _root_.id
+    (fun q => ProbOracleComp.query q) (wireMap (resolve (Function.Embedding.refl L)))
+    (wireMap (((Equiv.sumAssoc L OA OP).trans (Equiv.sumComm _ _)).toEmbedding.trans ρ))
+    (fun q s => ?_) Y s).trans (map_prodMap_id _)).symm.trans
+    (congrArg (fun p => (P.below OA ρ).runFrom p s) (ProbOracleComp.simulate_query_self Y)))
+  refine (Machine.runFrom_query _ _ _).trans ((map_prodMap_id _).trans ?_).symm
+  rcases q with op | ⟨j, f⟩
+  · rw [below_handle_inl]
+    change ProbOracleComp.simulate _ ((P.host (L ⊕ OA)).runFrom
+      (ProbOracleComp.query (.inl (op.map (resolve (Function.Embedding.refl L))))) s) = _
+    rw [Machine.runFrom_query, host_handle_inl, ProbOracleComp.simulate_map,
+      ProbOracleComp.simulate_query]
+    rfl
+  · rw [below_handle_inr]
+    change ProbOracleComp.simulate _ ((P.host (L ⊕ OA)).runFrom
+      (ProbOracleComp.query (.inr ⟨j, f.trans (resolve (Function.Embedding.refl L))⟩)) s) = _
+    rw [Machine.runFrom_query, host_handle_inr, simulate_wireMap_wireMap]
+    rfl
+
+/-- **One activation of a composition**, as `Machine.comp`: the outer machine's activation runs
+against the inner machine placed below it (`below`), the composition's register and the lent wires
+in their local order. -/
+theorem comp_handle_run_below (A : QMachine OA LJ J LE E) (P : QMachine OP LI I LJ J) (q : ιE)
+    (s : (A.comp P).State) :
+    ((A.comp P).handle q).run s = Equiv.prodAssoc _ _ _ <$>
+      (P.below OA (Function.Embedding.refl _)).runFrom ((A.handle q).run s.1) s.2 := by
+  rw [comp_handle_run, ProbOracleComp.simulate_map]
+  exact congrArg _ (simulate_host_runFrom P (Function.Embedding.refl _) _ s.2)
+
+/-- **An activation of a hosted composition** is the outer machine's activation run against the
+inner machine placed below it (`below`), the composition's register placed beside the caller's
+wires and the lent wires at `e` (`resolve e`). The outer activation's wires lie at
+`outerWires e`. -/
+theorem host_comp_handle_inr (A : QMachine OA LJ J LE E) (P : QMachine OP LI I LJ J) (WC : Type)
+    (q : ιE) (e : LE q ↪ WC) (s : ((A.comp P).host WC).State) :
+    (((A.comp P).host WC).handle (.inr ⟨q, e⟩)).run s = Equiv.prodAssoc _ _ _ <$>
+      (P.below OA (resolve e)).runFrom ((A.handle q).run s.1) s.2 := by
+  rw [host_handle_inr, comp_handle_run, simulate_wireMap_wireMap, ProbOracleComp.simulate_map]
+  exact congrArg _ (simulate_host_runFrom P (resolve e) _ s.2)
+
+end QMachine
+
 /-! ### Classical machines -/
 
 /-- Lending from an empty family lends nothing: a sum of empty families is empty. -/
@@ -357,5 +503,66 @@ with the machine's register appended in `|0⟩`. The classical `Machine.run` is 
     (ρ : DeviceState (Wires.card WZ) Ref Unit) : PMF α :=
   (ProbOracleComp.runWith (closedHandler (WZ ⊕ O)) ((M.host WZ).link Z)
     (zeroExtend ρ (Wires.card O))).map Prod.fst
+
+section Closed
+
+variable {V : Type} [Wires V] {Ref : Type} [Fintype Ref] [DecidableEq Ref]
+
+/-- A unitary of the closed device evolves the joint state, placed at the positions of its wires.
+The reply is stated at the port's reply type, so that rewriting under a continuation works. -/
+@[simp] theorem closedHandler_unitary {k : ℕ} (w : Fin k ↪ V) (U : Gate k)
+    (s : DeviceState (Wires.card V) Ref Unit) :
+    closedHandler V (.inl ⟨k, w, .unitary U⟩) s =
+      PMF.pure (α := QPorts V (fun _ : Empty => Empty) OracleSpec.empty (.inl ⟨k, w, .unitary U⟩) ×
+          DeviceState (Wires.card V) Ref Unit)
+        ((), s.evolve (place (w.trans (Wires.equiv (W := V)).toEmbedding) U)) :=
+  rfl
+
+/-- A measurement of the closed device reads the positions of its wires. The outcome is stated at
+the port's reply type, so that rewriting under a continuation works. -/
+@[simp] theorem closedHandler_measure {k : ℕ} (w : Fin k ↪ V)
+    (s : DeviceState (Wires.card V) Ref Unit) :
+    closedHandler V (.inl ⟨k, w, .measure⟩) s =
+      DeviceState.measure
+        (Outcome := QPorts V (fun _ : Empty => Empty) OracleSpec.empty (.inl ⟨k, w, .measure⟩))
+        (fun x => x ∘ (w.trans (Wires.equiv (W := V)).toEmbedding)) s :=
+  rfl
+
+end Closed
+
+namespace QMachine
+
+variable {WZ : Type} [Wires WZ] [Wires O] {Ref : Type} [Fintype Ref] [DecidableEq Ref]
+
+/-- **Running against a closed machine** samples the machine's initial state, runs the program
+against the hosted machine from it, and closes the device on the program's wires with the machine's
+register appended in `|0⟩`. -/
+theorem run_eq_bind (M : QMachine O (fun _ : Empty => Empty) OracleSpec.empty LE E)
+    (Z : ProbOracleComp (QPorts WZ LE E) α) (ρ : DeviceState (Wires.card WZ) Ref Unit) :
+    M.run Z ρ = M.init.eval.bind fun s =>
+      (ProbOracleComp.runWith (closedHandler (WZ ⊕ O)) (Prod.fst <$> (M.host WZ).runFrom Z s)
+        (zeroExtend ρ (Wires.card O))).map Prod.fst := by
+  unfold QMachine.run Machine.link
+  change PMF.map Prod.fst (ProbOracleComp.runWith _ (ProbOracleComp.sample M.init >>= _) _) = _
+  rw [ProbOracleComp.runWith_sample_bind, PMF.map_bind]
+
+/-- `run_eq_bind` for a machine whose initial state is fixed. -/
+theorem run_of_init_pure (M : QMachine O (fun _ : Empty => Empty) OracleSpec.empty LE E)
+    (Z : ProbOracleComp (QPorts WZ LE E) α) (ρ : DeviceState (Wires.card WZ) Ref Unit)
+    (s₀ : M.State) (h : M.init = pure s₀) :
+    M.run Z ρ = (ProbOracleComp.runWith (closedHandler (WZ ⊕ O))
+      (Prod.fst <$> (M.host WZ).runFrom Z s₀) (zeroExtend ρ (Wires.card O))).map Prod.fst := by
+  rw [run_eq_bind, h, ProbComp.eval_pure, PMF.pure_bind]
+
+/-- `run_eq_bind` for a machine whose initial state is a function of a sample. -/
+theorem run_of_init_map (M : QMachine O (fun _ : Empty => Empty) OracleSpec.empty LE E)
+    (Z : ProbOracleComp (QPorts WZ LE E) α) (ρ : DeviceState (Wires.card WZ) Ref Unit)
+    {β : Type} (X : ProbComp β) (g : β → M.State) (h : M.init = g <$> X) :
+    M.run Z ρ = X.eval.bind fun x => (ProbOracleComp.runWith (closedHandler (WZ ⊕ O))
+      (Prod.fst <$> (M.host WZ).runFrom Z (g x)) (zeroExtend ρ (Wires.card O))).map Prod.fst := by
+  rw [run_eq_bind, h, ProbComp.eval_map]
+  exact PMF.bind_map _ _ _
+
+end QMachine
 
 end Cslib.Crypto.Protocols.UC.Quantum

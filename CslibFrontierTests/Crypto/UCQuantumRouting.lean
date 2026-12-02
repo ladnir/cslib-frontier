@@ -28,57 +28,6 @@ namespace CslibFrontierTests.Crypto.UCQuantumRouting
 
 open Cslib Cslib.Quantum Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.Quantum
 
-/-! ### Helpers -/
-
-/-- A unitary on the closed register. -/
-private theorem closedHandler_unitary {V : Type} [Wires V] {k : ℕ} (w : Fin k ↪ V) (U : Gate k)
-    (s : DeviceState (Wires.card V) Unit Unit) :
-    closedHandler V (.inl ⟨k, w, .unitary U⟩) s =
-      PMF.pure (α := (QPorts V (fun _ : Empty => Empty) OracleSpec.empty)
-          (.inl ⟨k, w, .unitary U⟩) × DeviceState (Wires.card V) Unit Unit)
-        ((), s.evolve (place (w.trans Wires.equiv.toEmbedding) U)) :=
-  rfl
-
-/-- A measurement on the closed register. -/
-private theorem closedHandler_measure {V : Type} [Wires V] {k : ℕ} (w : Fin k ↪ V)
-    (s : DeviceState (Wires.card V) Unit Unit) :
-    closedHandler V (.inl ⟨k, w, .measure⟩) s =
-      @DeviceState.measure _ _ _ _ _
-        ((QPorts V (fun _ : Empty => Empty) OracleSpec.empty) (.inl ⟨k, w, .measure⟩))
-        (inferInstanceAs (DecidableEq (Fin k → Bool)))
-        (fun x => x ∘ (w.trans Wires.equiv.toEmbedding)) s :=
-  rfl
-
-/-- A computational basis state with a trivial reference. -/
-noncomputable def basis {N : ℕ} (x : Fin N → Bool) : DeviceState N Unit Unit :=
-  ⟨pureState (ket (x, ())), isDensityMatrix_pureState (norm_ket _), ()⟩
-
-/-- Appending wires in `|0⟩` to a basis state gives the basis state with zeros appended. -/
-private theorem zeroExtend_basis {a : ℕ} (b : ℕ) (x : Fin a → Bool) :
-    zeroExtend (basis x) b = basis (zeroIndex b x) := by
-  apply DeviceState.ext
-  · change densityConj (embedMatrix (Prod.map (zeroIndex b) (id : Unit → Unit)))
-      (pureState (ket (x, ()))) = pureState (ket (zeroIndex b x, ()))
-    rw [densityConj_pureState]
-    congr 1
-    ext p
-    simp [Matrix.toEuclideanLin, Matrix.mulVec, dotProduct, embedMatrix, ket_apply]
-  · rfl
-
-/-- Appending zeros to zeros. -/
-private theorem zeroIndex_zeros {a : ℕ} (b : ℕ) :
-    zeroIndex (a := a) b (fun _ => false) = fun _ => false := by
-  funext i
-  induction i using Fin.addCases <;> simp [zeroIndex]
-
-theorem measure_basis {N : ℕ} {O : Type} {_ : DecidableEq O} (x : Fin N → Bool)
-    (read : (Fin N → Bool) → O) : (basis x).measure read = PMF.pure (read x, basis x) := by
-  apply DeviceState.measure_eq_pure_of_branch
-  ext ⟨u, _⟩ ⟨v, _⟩
-  rw [classicalDensityBranch_apply]
-  simp only [basis, pureState_apply, ket_apply, Function.comp_apply, Prod.mk.injEq, and_true]
-  split_ifs <;> simp_all
-
 /-! ### The scenario -/
 
 /-- One party that answers every input, and a network port that answers every query. -/
@@ -160,22 +109,15 @@ abbrev Sys := Fin 0 ⊕ (Fin 1 ⊕ Empty)
 noncomputable abbrev PhaseSys (κ : ℕ) := (qexecMachine echoQ phaseAdv κ ∅).host (Fin 0)
 
 /-- The only state of the closed system. -/
-def sysState (κ : ℕ) : (PhaseSys κ).State := ((), ())
+def sysState (κ : ℕ) : (qexecMachine echoQ phaseAdv κ ∅).State := ((), ())
 
 /-- The device of the joint register. -/
 abbrev SysPorts := QPorts Sys (fun _ : Empty => Empty) OracleSpec.empty
 
-/-- Where an adversary activation's wires, its own (`OA`) and those lent by `e`, lie in the joint
-register: the wiring of `qexecMachine` (`liftRight`, then `comp` with the protocol) and of
-`host`. -/
-abbrev advWires {OA OP L WZ : Type} (e : L ↪ WZ) : OA ⊕ L ↪ WZ ⊕ (OA ⊕ OP) :=
-  (resolve (Function.Embedding.refl L)).trans (Function.Embedding.inl.trans
-    (((Equiv.sumAssoc L OA OP).trans (Equiv.sumComm _ _)).toEmbedding.trans (resolve e)))
-
 /-- Where the adversary's wire lies in the joint register. -/
 abbrev advWire : Fin 1 ↪ Sys :=
   Function.Embedding.inl.trans
-    (advWires (OP := Empty) (Function.Embedding.ofIsEmpty : Empty ↪ Fin 0))
+    (outerWires (OP := Empty) (Function.Embedding.ofIsEmpty : Empty ↪ Fin 0))
 
 /-- The linked system issues exactly the adversary's three device operations: the party call and
 the classical activation touch no wire. -/
@@ -197,16 +139,13 @@ activations with an honest party call and a classical network call in between, c
 is `0` with certainty, so the environment outputs `true`. -/
 theorem phase_interference (κ : ℕ) (z : List Bool) :
     qexec echoQ phaseAdv ∅ phaseEnv κ z = PMF.pure true := by
-  change (ProbOracleComp.runWith (closedHandler Sys)
-    (Prod.fst <$> (PhaseSys κ).runFrom phaseProg (sysState κ))
-    (zeroExtend (basis fun _ => false) (Wires.card (Fin 1 ⊕ Empty)))).map Prod.fst = _
-  rw [run_phase, zeroExtend_basis, zeroIndex_zeros]
+  rw [qexec_of_init_pure _ _ _ _ _ _ (sysState κ) rfl, run_phase, zeroExtend_basis,
+    zeroIndex_zeros]
   simp only [map_bind, map_pure, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
     ProbOracleComp.runWith_pure, closedHandler_unitary, closedHandler_measure, PMF.pure_bind]
   rw [← DeviceState.evolve_mul, ← map_mul, Gate.hadamard_mul_self, map_one,
     DeviceState.evolve_one]
-  erw [measure_basis]
-  simp only [PMF.pure_bind, PMF.pure_map]
+  simp only [measure_basis, PMF.pure_bind, PMF.pure_map]
   rfl
 
 end CslibFrontierTests.Crypto.UCQuantumRouting

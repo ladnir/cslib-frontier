@@ -43,59 +43,6 @@ open Cslib Cslib.Quantum Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.Qua
 
 /-! ### Device helpers -/
 
-/-- A computational basis state with a trivial reference. -/
-noncomputable def basis {N : ℕ} (x : Fin N → Bool) : DeviceState N Unit Unit :=
-  ⟨pureState (ket (x, ())), isDensityMatrix_pureState (norm_ket _), ()⟩
-
-/-- Reading a basis state returns its bits and leaves it unchanged. -/
-theorem measure_basis {N : ℕ} {O : Type} [DecidableEq O] (x : Fin N → Bool)
-    (read : (Fin N → Bool) → O) : (basis x).measure read = PMF.pure (read x, basis x) := by
-  apply DeviceState.measure_eq_pure_of_branch
-  ext ⟨u, _⟩ ⟨v, _⟩
-  rw [classicalDensityBranch_apply]
-  simp only [basis, pureState_apply, ket_apply, Function.comp_apply, Prod.mk.injEq, and_true]
-  split_ifs <;> simp_all
-
-/-- A placed classical reversible gate sends a basis state to the basis state `y` that agrees with
-the permuted bits on the gate's wires and with the old ones elsewhere. -/
-theorem evolve_basis_ofPerm {N k : ℕ} (w : Fin k ↪ Fin N) (σ : Equiv.Perm (Fin k → Bool))
-    (x y : Fin N → Bool) (hy : ∀ i, y (w i) = σ (x ∘ w) i)
-    (hoff : ∀ j, (¬∃ i, w i = j) → y j = x j) :
-    (basis x).evolve (place w (Gate.ofPerm σ)) = basis y := by
-  have hy' : (splitEquiv w).symm (σ (x ∘ w), (splitEquiv w x).2) = y := by
-    funext j
-    by_cases hj : ∃ i, w i = j
-    · obtain ⟨i, rfl⟩ := hj
-      rw [splitEquiv_symm_apply_wire, hy]
-    · rw [splitEquiv_symm_apply_of_not _ _ _ _ hj, hoff j hj, splitEquiv_apply_snd]
-  apply DeviceState.ext
-  · rw [DeviceState.evolve_density]
-    simp only [basis]
-    rw [← prodState_ket x (), densityConj_kronecker_pureState, ← prodState_ket y ()]
-    congr 2
-    rw [← hy', ← PlacedGate.eval_ofPerm_ket σ w x]
-    rfl
-  · rfl
-
-/-- Fresh wires appended to a basis state are in state `0`. -/
-theorem zeroExtend_basis {a : ℕ} (x : Fin a → Bool) (b : ℕ) :
-    zeroExtend (basis x) b = basis (zeroIndex b x) := by
-  apply DeviceState.ext
-  · change densityConj _ (pureState _) = pureState _
-    rw [densityConj_pureState]
-    congr 1
-    ext ⟨u, ⟨⟩⟩
-    simp only [Matrix.toEuclideanLin, Matrix.toLpLin_apply, Matrix.mulVec, dotProduct,
-      embedMatrix, ket_apply, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ,
-      ↓reduceIte, Prod.map_apply, id_eq]
-  · rfl
-
-/-- All wires in state `0`, with fresh wires appended. -/
-theorem zeroIndex_false {a : ℕ} (b : ℕ) :
-    zeroIndex b (fun _ : Fin a => false) = fun _ => false := by
-  funext j
-  refine Fin.addCases (fun i => ?_) (fun i => ?_) j <;> simp [zeroIndex]
-
 /-- A wire at a fixed position. -/
 def cw {V : Type} (v : V) : Fin 1 ↪ V := ⟨fun _ => v, fun _ _ _ => Subsingleton.elim _ _⟩
 
@@ -148,18 +95,6 @@ theorem evolve_oracleGate {N : ℕ} (w : Fin 2 ↪ Fin N) (x : Fin N → Bool) (
 
 /-! ### The closed device on basis states -/
 
-theorem closed_unitary {V : Type} [Wires V] {k : ℕ} (w : Fin k ↪ V) (U : Gate k)
-    (s : DeviceState (Wires.card V) Unit Unit) :
-    closedHandler V (.inl ⟨k, w, .unitary U⟩) s =
-      PMF.pure (α := QPorts V (fun _ : Empty => Empty) OracleSpec.empty
-          (.inl ⟨k, w, .unitary U⟩) × DeviceState (Wires.card V) Unit Unit)
-        ((), s.evolve (place (w.trans (Wires.equiv (W := V)).toEmbedding) U)) := rfl
-
-theorem closed_measure {V : Type} [Wires V] {k : ℕ} (w : Fin k ↪ V)
-    (s : DeviceState (Wires.card V) Unit Unit) :
-    closedHandler V (.inl ⟨k, w, .measure⟩) s =
-      s.measure (fun x => x ∘ (w.trans (Wires.equiv (W := V)).toEmbedding)) := rfl
-
 /-- XOR-ing `a` into one wire of a basis state of the closed register. -/
 theorem closed_setGate {V : Type} [Wires V] (w : Fin 1 ↪ V) (a : Bool)
     (x : Fin (Wires.card V) → Bool) :
@@ -168,7 +103,7 @@ theorem closed_setGate {V : Type} [Wires V] (w : Fin 1 ↪ V) (a : Bool)
           (.inl ⟨1, w, .unitary (setGate a)⟩) × DeviceState (Wires.card V) Unit Unit)
         ((), basis (Function.update x (Wires.equiv (w 0))
           (x (Wires.equiv (w 0)) ^^ a))) :=
-  (closed_unitary _ _ _).trans (by rw [evolve_setGate]; rfl)
+  (closedHandler_unitary _ _ _).trans (by rw [evolve_setGate]; rfl)
 
 /-- The oracle unitary on two wires of a basis state of the closed register. -/
 theorem closed_oracle {V : Type} [Wires V] (w : Fin 2 ↪ V) (H : Bool → Bool)
@@ -178,7 +113,7 @@ theorem closed_oracle {V : Type} [Wires V] (w : Fin 2 ↪ V) (H : Bool → Bool)
           (.inl ⟨2, w, .unitary (oracleGate H)⟩) × DeviceState (Wires.card V) Unit Unit)
         ((), basis (Function.update x (Wires.equiv (w 1))
           (x (Wires.equiv (w 1)) ^^ H (x (Wires.equiv (w 0)))))) :=
-  (closed_unitary _ _ _).trans (by rw [evolve_oracleGate]; rfl)
+  (closedHandler_unitary _ _ _).trans (by rw [evolve_oracleGate]; rfl)
 
 /-- Reading wires of a basis state of the closed register. -/
 theorem closed_read {V : Type} [Wires V] {k : ℕ} (w : Fin k ↪ V)
@@ -187,29 +122,9 @@ theorem closed_read {V : Type} [Wires V] {k : ℕ} (w : Fin k ↪ V)
       PMF.pure (α := QPorts V (fun _ : Empty => Empty) OracleSpec.empty
           (.inl ⟨k, w, .measure⟩) × DeviceState (Wires.card V) Unit Unit)
         (fun i => x (Wires.equiv (w i)), basis x) :=
-  (closed_measure _ _).trans (measure_basis _ _)
+  (closedHandler_measure _ _).trans (measure_basis _ _)
 
 /-! ### Running a closed machine -/
-
-/-- Running a closed machine whose initial state is `g` of a sample of `X`. -/
-theorem run_of_init {O WZ ιE β : Type} {LE : ιE → Type} {E : ιE → Type} [Wires WZ] [Wires O]
-    (M : QMachine O (fun _ : Empty => Empty) OracleSpec.empty LE E)
-    (Z : ProbOracleComp (QPorts WZ LE E) Bool) (ρ : DeviceState (Wires.card WZ) Unit Unit)
-    (X : ProbComp β) (g : β → M.State) (h : M.init = g <$> X) :
-    M.run Z ρ = X.eval.bind fun x => (ProbOracleComp.runWith (closedHandler (WZ ⊕ O))
-      (Prod.fst <$> (M.host WZ).runFrom Z (g x)) (zeroExtend ρ (Wires.card O))).map Prod.fst := by
-  unfold QMachine.run Machine.link
-  change PMF.map Prod.fst (ProbOracleComp.runWith _ (ProbOracleComp.sample M.init >>= _) _) = _
-  rw [h, ProbOracleComp.sample_map, bind_map_left, ProbOracleComp.runWith_sample_bind,
-    PMF.map_bind]
-
-/-- A device call of the environment passes through the hosted machine. -/
-theorem host_op {O ιI ιE : Type} {LI : ιI → Type} {I : ιI → Type} {LE : ιE → Type}
-    {E : ιE → Type} (M : QMachine O LI I LE E) {W : Type} (v : W) (a : QAction 1)
-    (s : M.State) :
-    ((M.host W).handle (.inl ⟨1, cw v, a⟩)).run s = (do
-      let r ← ProbOracleComp.query (spec := QPorts (W ⊕ O) LI I) (.inl ⟨1, cw (.inl v), a⟩)
-      pure (r, s)) := rfl
 
 /-- Flip two wires `p` and `q` by `b` and `c`, read both, and compare. -/
 noncomputable def flipsOn {V : Type} (p q : V) (b c : Bool) :
@@ -230,7 +145,7 @@ theorem runWith_flipsOn {W O : Type} [Wires W] [Wires O] (p q : W ⊕ O)
     (ProbOracleComp.runWith (closedHandler (W ⊕ O)) (flipsOn p q b c)
       (zeroExtend (basis fun _ => false) (Wires.card O))).map Prod.fst = PMF.pure (b == c) := by
   simp only [flipsOn, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-    ProbOracleComp.runWith_pure, zeroExtend_basis, zeroIndex_false, closed_setGate, closed_read,
+    ProbOracleComp.runWith_pure, zeroExtend_basis, zeroIndex_zeros, closed_setGate, closed_read,
     PMF.pure_bind, cw_apply, Function.update_self, Function.update_of_ne hpq,
     Function.update_of_ne hpq.symm, Bool.false_xor, PMF.pure_map]
 
@@ -360,7 +275,7 @@ theorem runWith_lookupDevice (H : Bool → Bool) (a : Bool) (f : Bool → Bool �
       (zeroExtend (basis fun _ => false) (Wires.card ((Fin 2 ⊕ Empty) ⊕ Empty)))).map Prod.fst =
       PMF.pure (f (H a) (H a)) := by
   simp only [lookupDevice, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-    ProbOracleComp.runWith_pure, zeroExtend_basis, zeroIndex_false, closed_setGate, closed_read,
+    ProbOracleComp.runWith_pure, zeroExtend_basis, zeroIndex_zeros, closed_setGate, closed_read,
     closed_oracle, PMF.pure_bind, cw_apply, envWires_apply, advWires_apply, PMF.pure_map]
   simp
 
@@ -376,6 +291,7 @@ theorem ro_direct (κ : ℕ) (H : Bool → Bool) :
       let _ ← ProbOracleComp.query (spec := DevPorts₂)
         (.inl ⟨2, envWires, .unitary (oracleGate H)⟩)
       pure ((), (((), ()), H))) := by
+  erw [qgExecMachine_host_setup]
   rfl
 
 theorem ro_adv (κ : ℕ) (H : Bool → Bool) (a : Bool) :
@@ -389,13 +305,14 @@ theorem ro_adv (κ : ℕ) (H : Bool → Bool) (a : Bool) :
       let v ← ProbOracleComp.query (spec := DevPorts₂)
         (.inl ⟨1, cw (.inr (.inl (.inl 1))), .measure⟩)
       pure (v 0, (((), ()), H))) := by
+  erw [qgExecMachine_host_adv]
   rfl
 
 theorem run_lookup (κ : ℕ) (H : Bool → Bool) (a : Bool) (f : Bool → Bool → Bool) :
     Prod.fst <$> (RoWorld κ).runFrom (lookupProg a f) (((), ()), H) = lookupDevice H a f := by
   unfold lookupProg
-  erw [Machine.runFrom_bind, Machine.runFrom_query, host_op]
-  simp only [bind_assoc, pure_bind]
+  erw [Machine.runFrom_bind, Machine.runFrom_query, QMachine.host_handle_inl]
+  simp only [bind_map_left]
   erw [Machine.runFrom_bind, Machine.runFrom_query, ro_direct]
   simp only [bind_assoc, pure_bind]
   erw [Machine.runFrom_bind, Machine.runFrom_query, ro_adv]
@@ -408,9 +325,8 @@ table `H`. -/
 theorem shared_oracle_law (κ : ℕ) (z : List Bool) (a : Bool) (f : Bool → Bool → Bool) :
     qgexec roOracle idle querier ∅ (lookupEnv a f) κ z =
       (Probability.PMF.uniformOfFintype (Bool → Bool)).map fun H => f (H a) (H a) := by
-  change (qgExecMachine roOracle idle querier κ ∅).run (WZ := Fin 2) (lookupProg a f)
-    (basis fun _ => false) = _
-  rw [run_of_init _ _ _ _ _ (ro_init κ), ProbComp.eval_uniform]
+  rw [qgexec_of_init_map _ _ _ _ _ _ _ _ _ (ro_init κ), ProbComp.eval_uniform]
+  unfold lookupEnv
   have h (H : Bool → Bool) : (ProbOracleComp.runWith (closedHandler V₂)
       (Prod.fst <$> (RoWorld κ).runFrom (lookupProg a f) (((), ()), H))
       (zeroExtend (basis fun _ => false) (Wires.card ((Fin 2 ⊕ Empty) ⊕ Empty)))).map Prod.fst =
@@ -516,6 +432,7 @@ theorem relay_direct (κ : ℕ) (b : Bool) :
       let _ ← ProbOracleComp.query (spec := CoinDevice)
         (.inl ⟨1, cw (.inl 0), .unitary (setGate b)⟩)
       pure ((), (((), ()), b))) := by
+  erw [qgExecMachine_host_setup]
   rfl
 
 theorem relay_adv (κ : ℕ) (b : Bool) :
@@ -523,6 +440,7 @@ theorem relay_adv (κ : ℕ) (b : Bool) :
       let _ ← ProbOracleComp.query (spec := CoinDevice)
         (.inl ⟨1, cw (.inl 1), .unitary (setGate b)⟩)
       pure ((), (((), ()), b))) := by
+  erw [qgExecMachine_host_adv]
   rfl
 
 theorem run_relay (κ : ℕ) (b : Bool) :
@@ -533,16 +451,15 @@ theorem run_relay (κ : ℕ) (b : Bool) :
   simp only [bind_assoc, pure_bind]
   erw [Machine.runFrom_bind, Machine.runFrom_query, relay_adv]
   simp only [bind_assoc, pure_bind]
-  erw [Machine.runFrom_bind, Machine.runFrom_query, host_op]
-  simp only [bind_assoc, pure_bind]
+  erw [Machine.runFrom_bind, Machine.runFrom_query, QMachine.host_handle_inl]
+  simp only [bind_map_left]
   rfl
 
 /-- With the relaying adversary, both readings are the bit of `G`: they always agree. -/
 theorem relay_law (κ : ℕ) (z : List Bool) :
     qgexec coinOracle idle relay ∅ compareEnv κ z = PMF.pure true := by
-  change (qgExecMachine coinOracle idle relay κ ∅).run (WZ := Fin 2) compareProg
-    (basis fun _ => false) = _
-  rw [run_of_init _ _ _ _ _ (relay_init κ), ProbComp.eval_uniform]
+  rw [qgexec_of_init_map _ _ _ _ _ _ _ _ _ (relay_init κ), ProbComp.eval_uniform]
+  unfold compareEnv
   have h (b : Bool) : (ProbOracleComp.runWith (closedHandler (Fin 2 ⊕ ((Empty ⊕ Empty) ⊕ Empty)))
       (Prod.fst <$> (RelayWorld κ).runFrom compareProg (((), ()), b))
       (zeroExtend (basis fun _ => false) (Wires.card ((Empty ⊕ Empty) ⊕ Empty)))).map Prod.fst =
@@ -566,6 +483,7 @@ theorem programmer_direct (κ : ℕ) (b c : Bool) :
       let _ ← ProbOracleComp.query (spec := CoinDevice)
         (.inl ⟨1, cw (.inl 0), .unitary (setGate b)⟩)
       pure ((), ((c, ()), b))) := by
+  erw [qgExecMachine_host_setup]
   rfl
 
 theorem programmer_adv (κ : ℕ) (b c : Bool) :
@@ -573,6 +491,7 @@ theorem programmer_adv (κ : ℕ) (b c : Bool) :
       let _ ← ProbOracleComp.query (spec := CoinDevice)
         (.inl ⟨1, cw (.inl 1), .unitary (setGate c)⟩)
       pure ((), ((c, ()), b))) := by
+  erw [qgExecMachine_host_adv]
   rfl
 
 theorem run_programmer (κ : ℕ) (b c : Bool) :
@@ -583,8 +502,8 @@ theorem run_programmer (κ : ℕ) (b c : Bool) :
   simp only [bind_assoc, pure_bind]
   erw [Machine.runFrom_bind, Machine.runFrom_query, programmer_adv]
   simp only [bind_assoc, pure_bind]
-  erw [Machine.runFrom_bind, Machine.runFrom_query, host_op]
-  simp only [bind_assoc, pure_bind]
+  erw [Machine.runFrom_bind, Machine.runFrom_query, QMachine.host_handle_inl]
+  simp only [bind_map_left]
   rfl
 
 /-- With the programming simulator, the readings are `G`'s bit and the simulator's own bit: they
@@ -593,9 +512,8 @@ theorem programmer_law (κ : ℕ) (z : List Bool) :
     qgexec coinOracle idle programmer ∅ compareEnv κ z =
       (Probability.PMF.uniformOfFintype Bool).bind fun b =>
         (Probability.PMF.uniformOfFintype Bool).bind fun c => PMF.pure (b == c) := by
-  change (qgExecMachine coinOracle idle programmer κ ∅).run (WZ := Fin 2) compareProg
-    (basis fun _ => false) = _
-  rw [run_of_init _ _ _ _ _ (programmer_init κ)]
+  rw [qgexec_of_init_map _ _ _ _ _ _ _ _ _ (programmer_init κ)]
+  unfold compareEnv
   have h (p : Bool × Bool) :
       (ProbOracleComp.runWith (closedHandler (Fin 2 ⊕ ((Empty ⊕ Empty) ⊕ Empty)))
         (Prod.fst <$> (ProgWorld κ).runFrom compareProg ((p.2, ()), p.1))
@@ -705,6 +623,7 @@ theorem localRelay_adv (κ : ℕ) (b : Bool) (v : Fin 2) :
       let _ ← ProbOracleComp.query (spec := LocalDevice)
         (.inl ⟨1, cw (.inl v), .unitary (setGate b)⟩)
       pure ((), ((), b))) := by
+  erw [qexecMachine_host_adv]
   rfl
 
 theorem run_localRelay (κ : ℕ) (b : Bool) :
@@ -715,8 +634,8 @@ theorem run_localRelay (κ : ℕ) (b : Bool) :
   simp only [bind_assoc, pure_bind]
   erw [Machine.runFrom_bind, Machine.runFrom_query, localRelay_adv]
   simp only [bind_assoc, pure_bind]
-  erw [Machine.runFrom_bind, Machine.runFrom_query, host_op]
-  simp only [bind_assoc, pure_bind]
+  erw [Machine.runFrom_bind, Machine.runFrom_query, QMachine.host_handle_inl]
+  simp only [bind_map_left]
   rfl
 
 /-- The local world with the programming simulator. -/
@@ -735,6 +654,7 @@ theorem localProgrammer_adv (κ : ℕ) (b c : Bool) (v : Fin 2) :
       let _ ← ProbOracleComp.query (spec := LocalDevice)
         (.inl ⟨1, cw (.inl v), .unitary (setGate c)⟩)
       pure ((), (c, b))) := by
+  erw [qexecMachine_host_adv]
   rfl
 
 theorem run_localProgrammer (κ : ℕ) (b c : Bool) :
@@ -745,16 +665,15 @@ theorem run_localProgrammer (κ : ℕ) (b c : Bool) :
   simp only [bind_assoc, pure_bind]
   erw [Machine.runFrom_bind, Machine.runFrom_query, localProgrammer_adv]
   simp only [bind_assoc, pure_bind]
-  erw [Machine.runFrom_bind, Machine.runFrom_query, host_op]
-  simp only [bind_assoc, pure_bind]
+  erw [Machine.runFrom_bind, Machine.runFrom_query, QMachine.host_handle_inl]
+  simp only [bind_map_left]
   rfl
 
 /-- Locally, both readings come from the same bit, whichever adversary answers. -/
 theorem localRelay_law (κ : ℕ) (z : List Bool) :
     qexec localCoin localRelay ∅ twiceEnv κ z = PMF.pure true := by
-  change (qexecMachine localCoin localRelay κ ∅).run (WZ := Fin 2) twiceProg
-    (basis fun _ => false) = _
-  rw [run_of_init _ _ _ _ _ (localRelay_init κ), ProbComp.eval_uniform]
+  rw [qexec_of_init_map _ _ _ _ _ _ _ _ (localRelay_init κ), ProbComp.eval_uniform]
+  unfold twiceEnv
   have h (b : Bool) : (ProbOracleComp.runWith (closedHandler (Fin 2 ⊕ (Empty ⊕ Empty)))
       (Prod.fst <$> (LocalRelayWorld κ).runFrom twiceProg ((), b))
       (zeroExtend (basis fun _ => false) (Wires.card (Empty ⊕ Empty)))).map Prod.fst =
@@ -764,9 +683,8 @@ theorem localRelay_law (κ : ℕ) (z : List Bool) :
 
 theorem localProgrammer_law (κ : ℕ) (z : List Bool) :
     qexec localCoin localProgrammer ∅ twiceEnv κ z = PMF.pure true := by
-  change (qexecMachine localCoin localProgrammer κ ∅).run (WZ := Fin 2) twiceProg
-    (basis fun _ => false) = _
-  rw [run_of_init _ _ _ _ _ (localProgrammer_init κ)]
+  rw [qexec_of_init_map _ _ _ _ _ _ _ _ (localProgrammer_init κ)]
+  unfold twiceEnv
   have h (p : Bool × Bool) : (ProbOracleComp.runWith (closedHandler (Fin 2 ⊕ (Empty ⊕ Empty)))
       (Prod.fst <$> (LocalProgWorld κ).runFrom twiceProg (p.2, p.1))
       (zeroExtend (basis fun _ => false) (Wires.card (Empty ⊕ Empty)))).map Prod.fst =

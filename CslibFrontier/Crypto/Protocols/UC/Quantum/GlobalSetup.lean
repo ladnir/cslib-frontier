@@ -48,6 +48,10 @@ With classical participants and a classical setup, the quantum execution is `Glo
 * `QMachine.shareRight_ofMachine`, `QMachine.gLiftAdversary_ofMachine`: on classical machines, the
   combinators are the classical ones.
 * `qgexec_ofMachine`: with classical participants, the quantum execution is `GlobalExec`.
+* `qgexec_eq_bind`, `qgexec_of_init_pure`, `qgexec_of_init_map`: the execution unfolded to the
+  environment's program against the closed system, on the joint register.
+* `qgExecMachine_host_setup`, `qgExecMachine_host_party_of_notMem`,
+  `qgExecMachine_host_party_of_mem`, `qgExecMachine_host_adv`: one environment call at a time.
 * `qgadvantage_classical`, `QGEmulatesWithin.classical_iff`: for classical participants, the
   quantum advantage and notion are the classical ones.
 -/
@@ -252,6 +256,150 @@ wires start in `Z.init κ z`, and the registers of `A` and `π` in `|0⟩`. -/
     (C : Finset (Fin n)) (Z : QGlobalEnvironment n In Out AdvQ AdvR LG GSpec LP LAdv) (κ : ℕ)
     (z : List Bool) : PMF Bool :=
   (qgExecMachine G π A κ C).run (Z κ z) (Z.init κ z)
+
+/-! ### Stepping the execution
+
+As for `qexec`, these lemmas step the closed system placed below an environment with wires `WZ`,
+one environment call lending `e` at a time. The closed system is a composition of a composition:
+the adversary and the protocol, in front of the setup. So an activation runs against the setup
+placed below the composition's register (`QMachine.below _ _ (resolve e)`), and the adversary's
+activation, inside it, against the protocol placed below the adversary (`QMachine.below _ _ refl`).
+The joint register is `WZ ⊕ ((A.Reg κ ⊕ O κ) ⊕ Empty)`: the environment's, the adversary's and the
+protocol's wires (the setup has none). -/
+
+section Steps
+
+variable (G : QGlobalSetup LG GSpec) (π : QGlobalProtocol n In Out NetQ NetR LG GSpec O LP LN)
+  (A : QGlobalExecAdversary n In Out NetQ NetR AdvQ AdvR LG GSpec LP LN LAdv) (κ : ℕ)
+  (C : Finset (Fin n)) {WZ : Type}
+
+/-- The initial state of the closed system: the setup's, the protocol's, then the adversary's. -/
+theorem qgExecMachine_init :
+    (qgExecMachine G π A κ C).init = do
+      let sG ← (G κ).init
+      let sP ← (π κ C).init
+      let sA ← (A κ C).init
+      return ((sA, sP), sG) := by
+  change ((G κ).init >>= fun sG => ((π κ C).init >>= fun sP => (A κ C).init >>= fun sA =>
+    pure (sA, sP)) >>= fun sAP => pure (sAP, sG)) = _
+  simp only [bind_assoc, pure_bind]
+  rfl
+
+/-- **A direct call of the setup**: the setup answers on the wires the environment lends,
+`innerWires (resolve e) inr`; the adversary and the protocol are not activated. -/
+theorem qgExecMachine_host_setup (g : ιG)
+    (e : Sum.elim (Sum.elim (LP κ) (LAdv κ)) (LG κ) (.inr g) ↪ WZ)
+    (s : ((qgExecMachine G π A κ C).host WZ).State) :
+    (((qgExecMachine G π A κ C).host WZ).handle (.inr ⟨.inr g, e⟩)).run s =
+      (fun p => (p.1, (s.1, p.2))) <$> ProbOracleComp.simulate
+        (wireMap (innerWires (OA := A.Reg κ ⊕ O κ) (OP := Empty) (L' := LG κ g) (resolve e)
+          Function.Embedding.inr))
+        (((G κ).handle g).run s.2) := by
+  unfold qgExecMachine
+  erw [QMachine.host_comp_handle_inr]
+  erw [show ((((A κ C).gLiftAdversary (LP := LP κ) (In := In) (Out := Out)).comp
+      ((π κ C).routeCorrupt C).shareRight).handle (.inr g)).run s.1 =
+      (fun a => (a, s.1)) <$> ProbOracleComp.query
+        (spec := QPorts ((A.Reg κ ⊕ O κ) ⊕ Sum.elim (Sum.elim (LP κ) (LAdv κ)) (LG κ) (.inr g))
+          (LG κ) GSpec)
+        (.inr ⟨g, Function.Embedding.inr⟩) from rfl]
+  erw [Machine.runFrom_map, Machine.runFrom_query, QMachine.below_handle_inr, Functor.map_map]
+  rfl
+
+/-- **An honest party's activation**: the protocol answers on its own wires and the wires the
+environment lends, its calls of the setup answered by the setup placed below
+(`QMachine.below`); the adversary's state is unchanged. In the setup's view, the protocol's wires
+are `innerWires refl inr`. -/
+theorem qgExecMachine_host_party_of_notMem {i : Fin n} (hi : i ∉ C) (x : In)
+    (e : Sum.elim (Sum.elim (LP κ) (LAdv κ)) (LG κ) (.inl (.inl (i, x))) ↪ WZ)
+    (s : ((qgExecMachine G π A κ C).host WZ).State) :
+    (((qgExecMachine G π A κ C).host WZ).handle (.inr ⟨.inl (.inl (i, x)), e⟩)).run s =
+      (fun y => (y.1.1, ((s.1.1, y.1.2), y.2))) <$>
+        ((G κ).below (A.Reg κ ⊕ O κ) (resolve e)).runFrom (ProbOracleComp.simulate
+          (wireMap (innerWires (OA := A.Reg κ) (OP := O κ)
+            (L' := Sum.elim (LP κ) (LN κ) (.inl (i, x)))
+            (Function.Embedding.refl ((A.Reg κ ⊕ O κ) ⊕
+              Sum.elim (Sum.elim (LP κ) (LAdv κ)) (LG κ) (.inl (.inl (i, x)))))
+            Function.Embedding.inr))
+          (((π κ C).handle (.inl (i, x))).run s.1.2)) s.2 := by
+  unfold qgExecMachine
+  erw [QMachine.host_comp_handle_inr, QMachine.comp_handle_run_below,
+    QMachine.gLiftAdversary_handle_party, Machine.runFrom_map, Machine.runFrom_map,
+    Machine.runFrom_query, QMachine.below_handle_inr, QMachine.shareRight_handle_inl,
+    QMachine.routeCorrupt_handle_inl_of_notMem C _ hi, Machine.runFrom_map]
+  simp only [Functor.map_map]
+  rfl
+
+/-- **A corrupted party's activation** is refused, and nothing changes. -/
+theorem qgExecMachine_host_party_of_mem {i : Fin n} (hi : i ∈ C) (x : In)
+    (e : Sum.elim (Sum.elim (LP κ) (LAdv κ)) (LG κ) (.inl (.inl (i, x))) ↪ WZ)
+    (s : ((qgExecMachine G π A κ C).host WZ).State) :
+    (((qgExecMachine G π A κ C).host WZ).handle (.inr ⟨.inl (.inl (i, x)), e⟩)).run s =
+      pure (none, s) := by
+  unfold qgExecMachine
+  erw [QMachine.host_comp_handle_inr, QMachine.comp_handle_run_below,
+    QMachine.gLiftAdversary_handle_party, Machine.runFrom_map, Machine.runFrom_map,
+    Machine.runFrom_query, QMachine.below_handle_inr, QMachine.shareRight_handle_inl,
+    QMachine.routeCorrupt_handle_inl_of_mem C _ hi]
+  rfl
+
+/-- **An adversary activation**: the adversary's activation, its imports lifted past the party port
+and the setup's port (`QMachine.gLiftAdversary`), runs against the corruption-routed protocol below
+it, and that activation, with its calls of the setup, against the setup below it. The adversary's
+device calls act on `compWires.trans (outerWires e)`. -/
+theorem qgExecMachine_host_adv (a : AdvQ)
+    (e : Sum.elim (Sum.elim (LP κ) (LAdv κ)) (LG κ) (.inl (.inr a)) ↪ WZ)
+    (s : ((qgExecMachine G π A κ C).host WZ).State) :
+    (((qgExecMachine G π A κ C).host WZ).handle (.inr ⟨.inl (.inr a), e⟩)).run s =
+      Equiv.prodAssoc _ _ _ <$> ((G κ).below (A.Reg κ ⊕ O κ) (resolve e)).runFrom
+        (Equiv.prodAssoc _ _ _ <$> Machine.runFrom
+          (((π κ C).routeCorrupt C).shareRight.below (A.Reg κ) (Function.Embedding.refl
+            ((A.Reg κ ⊕ O κ) ⊕ Sum.elim (Sum.elim (LP κ) (LAdv κ)) (LG κ) (.inl (.inr a)))))
+          ((((A κ C).gLiftAdversary (LP := LP κ) (In := In) (Out := Out)).handle
+            (.inl (.inr a))).run s.1.1) s.1.2) s.2 := by
+  unfold qgExecMachine
+  erw [QMachine.host_comp_handle_inr, QMachine.comp_handle_run_below]
+
+end Steps
+
+/-! ### Unfolding the execution -/
+
+section Unfold
+
+variable [∀ κ, Wires (O κ)] (G : QGlobalSetup LG GSpec)
+  (π : QGlobalProtocol n In Out NetQ NetR LG GSpec O LP LN)
+  (A : QGlobalExecAdversary n In Out NetQ NetR AdvQ AdvR LG GSpec LP LN LAdv) (C : Finset (Fin n))
+  (Z : QGlobalEnvironment n In Out AdvQ AdvR LG GSpec LP LAdv) (κ : ℕ) (z : List Bool)
+
+/-- **The execution, unfolded**, as `qexec_eq_bind`: the joint register is
+`Z.Reg κ ⊕ ((A.Reg κ ⊕ O κ) ⊕ Empty)`. -/
+theorem qgexec_eq_bind :
+    qgexec G π A C Z κ z = (qgExecMachine G π A κ C).init.eval.bind fun s =>
+      (ProbOracleComp.runWith (closedHandler (Z.Reg κ ⊕ ((A.Reg κ ⊕ O κ) ⊕ Empty)))
+        (Prod.fst <$> ((qgExecMachine G π A κ C).host (Z.Reg κ)).runFrom (Z κ z) s)
+        (zeroExtend (Z.init κ z) (Wires.card ((A.Reg κ ⊕ O κ) ⊕ Empty)))).map Prod.fst :=
+  QMachine.run_eq_bind _ _ _
+
+/-- `qgexec_eq_bind` when the closed system's initial state is fixed. -/
+theorem qgexec_of_init_pure (s₀ : (qgExecMachine G π A κ C).State)
+    (h : (qgExecMachine G π A κ C).init = pure s₀) :
+    qgexec G π A C Z κ z =
+      (ProbOracleComp.runWith (closedHandler (Z.Reg κ ⊕ ((A.Reg κ ⊕ O κ) ⊕ Empty)))
+        (Prod.fst <$> ((qgExecMachine G π A κ C).host (Z.Reg κ)).runFrom (Z κ z) s₀)
+        (zeroExtend (Z.init κ z) (Wires.card ((A.Reg κ ⊕ O κ) ⊕ Empty)))).map Prod.fst :=
+  QMachine.run_of_init_pure _ _ _ _ h
+
+/-- `qgexec_eq_bind` when the closed system's initial state is a function of a sample. -/
+theorem qgexec_of_init_map {β : Type} (X : ProbComp β)
+    (g : β → (qgExecMachine G π A κ C).State)
+    (h : (qgExecMachine G π A κ C).init = g <$> X) :
+    qgexec G π A C Z κ z = X.eval.bind fun x =>
+      (ProbOracleComp.runWith (closedHandler (Z.Reg κ ⊕ ((A.Reg κ ⊕ O κ) ⊕ Empty)))
+        (Prod.fst <$> ((qgExecMachine G π A κ C).host (Z.Reg κ)).runFrom (Z κ z) (g x))
+        (zeroExtend (Z.init κ z) (Wires.card ((A.Reg κ ⊕ O κ) ⊕ Empty)))).map Prod.fst :=
+  QMachine.run_of_init_map (qgExecMachine G π A κ C) (Z κ z) (Z.init κ z) X g h
+
+end Unfold
 
 /-! ### The advantage -/
 

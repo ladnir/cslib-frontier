@@ -29,47 +29,6 @@ open Cslib Cslib.Quantum Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.Qua
 
 /-! ### Helpers -/
 
-/-- A unitary on the closed register. -/
-private theorem closedHandler_unitary {V : Type} [Wires V] {k : ℕ} (w : Fin k ↪ V) (U : Gate k)
-    (s : DeviceState (Wires.card V) Unit Unit) :
-    closedHandler V (.inl ⟨k, w, .unitary U⟩) s =
-      PMF.pure (α := (QPorts V (fun _ : Empty => Empty) OracleSpec.empty)
-          (.inl ⟨k, w, .unitary U⟩) × DeviceState (Wires.card V) Unit Unit)
-        ((), s.evolve (place (w.trans Wires.equiv.toEmbedding) U)) :=
-  rfl
-
-/-- A measurement on the closed register. -/
-private theorem closedHandler_measure {V : Type} [Wires V] {k : ℕ} (w : Fin k ↪ V)
-    (s : DeviceState (Wires.card V) Unit Unit) :
-    closedHandler V (.inl ⟨k, w, .measure⟩) s =
-      @DeviceState.measure _ _ _ _ _
-        ((QPorts V (fun _ : Empty => Empty) OracleSpec.empty) (.inl ⟨k, w, .measure⟩))
-        (inferInstanceAs (DecidableEq (Fin k → Bool)))
-        (fun x => x ∘ (w.trans Wires.equiv.toEmbedding)) s :=
-  rfl
-
-/-- A computational basis state with a trivial reference. -/
-noncomputable def basis {N : ℕ} (x : Fin N → Bool) : DeviceState N Unit Unit :=
-  ⟨pureState (ket (x, ())), isDensityMatrix_pureState (norm_ket _), ()⟩
-
-/-- Appending wires in `|0⟩` to a basis state gives the basis state with zeros appended. -/
-private theorem zeroExtend_basis {a : ℕ} (b : ℕ) (x : Fin a → Bool) :
-    zeroExtend (basis x) b = basis (zeroIndex b x) := by
-  apply DeviceState.ext
-  · change densityConj (embedMatrix (Prod.map (zeroIndex b) (id : Unit → Unit)))
-      (pureState (ket (x, ()))) = pureState (ket (zeroIndex b x, ()))
-    rw [densityConj_pureState]
-    congr 1
-    ext p
-    simp [Matrix.toEuclideanLin, Matrix.mulVec, dotProduct, embedMatrix, ket_apply]
-  · rfl
-
-/-- Appending zeros to zeros. -/
-private theorem zeroIndex_zeros {a : ℕ} (b : ℕ) :
-    zeroIndex (a := a) b (fun _ => false) = fun _ => false := by
-  funext i
-  induction i using Fin.addCases <;> simp [zeroIndex]
-
 /-- The amplitude of a placed gate's image of a basis vector. -/
 private theorem place_ket_apply {N k : ℕ} (w : Fin k ↪ Fin N) (U : Gate k) (x y : Fin N → Bool) :
     ((place w U : Matrix _ _ ℂ).toEuclideanLin (ket x)).ofLp y = (place w U : Matrix _ _ ℂ) y x :=
@@ -165,24 +124,18 @@ abbrev Sys := Fin 2 ⊕ (Empty ⊕ Empty)
 abbrev BellSys (κ : ℕ) := (qexecMachine echoQ reader κ ∅).host (Fin 2)
 
 /-- The only state of the closed system. -/
-def sysState (κ : ℕ) : (BellSys κ).State := ((), ())
+def sysState (κ : ℕ) : (qexecMachine echoQ reader κ ∅).State := ((), ())
 
 /-- The device of the joint register, the only import of the closed system. -/
 abbrev SysPorts := QPorts Sys (fun _ : Empty => Empty) OracleSpec.empty
-
-/-- Where an adversary activation's wires, its own (`OA`) and those lent by `e`, lie in the joint
-register: the wiring of `qexecMachine` (`liftRight`, then `comp` with the protocol) and of
-`host`. -/
-abbrev advWires {OA OP L WZ : Type} (e : L ↪ WZ) : OA ⊕ L ↪ WZ ⊕ (OA ⊕ OP) :=
-  (resolve (Function.Embedding.refl L)).trans (Function.Embedding.inl.trans
-    (((Equiv.sumAssoc L OA OP).trans (Equiv.sumComm _ _)).toEmbedding.trans (resolve e)))
 
 /-- One activation of the adversary: it measures the lent wire, which lies at the environment's
 second wire of the joint register. -/
 theorem step_adv (κ : ℕ) (s : (BellSys κ).State) :
     ((BellSys κ).handle (.inr ⟨.inr (), second⟩)).run s =
       (fun b => (b 0, s)) <$> ProbOracleComp.query (spec := SysPorts)
-        (.inl ⟨1, Function.Embedding.inr.trans (advWires (OP := Empty) second), .measure⟩) := by
+        (.inl ⟨1, Function.Embedding.inr.trans (outerWires (OP := Empty) second), .measure⟩) := by
+  erw [qexecMachine_host_adv]
   rfl
 
 /-- The environment's program against the closed system is a device program on the joint
@@ -194,7 +147,7 @@ theorem run_bell (κ : ℕ) (f : Bool → Bool → Bool) :
       let _ ← ProbOracleComp.query (spec := SysPorts)
         (.inl ⟨2, (Function.Embedding.refl _).trans Function.Embedding.inl, .unitary Gate.cnot⟩)
       let a ← ProbOracleComp.query (spec := SysPorts)
-        (.inl ⟨1, Function.Embedding.inr.trans (advWires (OP := Empty) second), .measure⟩)
+        (.inl ⟨1, Function.Embedding.inr.trans (outerWires (OP := Empty) second), .measure⟩)
       let r ← ProbOracleComp.query (spec := SysPorts)
         (.inl ⟨1, first.trans Function.Embedding.inl, .measure⟩)
       pure (f (r 0) (a 0), sysState κ)) := by
@@ -266,7 +219,7 @@ abbrev hadWires : Fin 1 ↪ Fin N :=
 abbrev cnotWires : Fin 2 ↪ Fin N :=
   ((Function.Embedding.refl _).trans Function.Embedding.inl).trans Wires.equiv.toEmbedding
 abbrev advRead : Fin 1 ↪ Fin N :=
-  (Function.Embedding.inr.trans (advWires (OP := Empty) second)).trans Wires.equiv.toEmbedding
+  (Function.Embedding.inr.trans (outerWires (OP := Empty) second)).trans Wires.equiv.toEmbedding
 
 theorem cnotWires_apply (i : Fin 2) : cnotWires i = i := rfl
 
@@ -400,10 +353,8 @@ wire are equal and uniform. -/
 theorem bell_law (κ : ℕ) (z : List Bool) (f : Bool → Bool → Bool) :
     qexec echoQ reader ∅ (bellEnv f) κ z =
       (Probability.PMF.uniformOfFintype Bool).map fun b => f b b := by
-  change (ProbOracleComp.runWith (closedHandler Sys)
-    (Prod.fst <$> (BellSys κ).runFrom (bellProg f) (sysState κ))
-    (zeroExtend (basis fun _ => false) (Wires.card (Empty ⊕ Empty)))).map Prod.fst = _
-  rw [run_bell, zeroExtend_basis, zeroIndex_zeros]
+  rw [qexec_of_init_pure _ _ _ _ _ _ (sysState κ) rfl, run_bell, zeroExtend_basis,
+    zeroIndex_zeros]
   simp only [map_bind, map_pure, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
     ProbOracleComp.runWith_pure, closedHandler_unitary, closedHandler_measure, PMF.pure_bind]
   exact bell_readouts f

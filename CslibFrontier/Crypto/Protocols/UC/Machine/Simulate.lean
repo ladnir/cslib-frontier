@@ -31,6 +31,9 @@ intertwining from activations to runs, links and compositions.
   `Cslib.Crypto.Protocols.UC.Machine.comp_handle_simulate`: intertwining compositions.
 * `Cslib.Crypto.Protocols.UC.Machine.comp_init_map`,
   `Cslib.Crypto.Protocols.UC.Machine.comp_init_pure`: initial states of compositions.
+* `Cslib.Crypto.Protocols.UC.Machine.link_of_init_map`,
+  `Cslib.Crypto.Protocols.UC.Machine.link_of_init_pure`: linking against a machine whose initial
+  state is known.
 -/
 
 public section
@@ -161,6 +164,20 @@ theorem comp_init_map {ιJ₁ ιJ₂ : Type} {J₁ : ιJ₁ → Type} {J₂ : ι
   rw [comp_init, comp_init, hA, hP]
   simp only [map_bind, bind_map_left, map_pure, Prod.map_apply]
   rfl
+
+/-- Linking against a machine whose initial state is a function of a sample runs the program from
+that function of the sample. -/
+theorem link_of_init_map {β : Type} (M : Machine I₁ E) (X : ProbComp β) (g : β → M.State)
+    (h : M.init = g <$> X) (Z : ProbOracleComp E α) :
+    M.link Z = ProbOracleComp.sample X >>= fun x => Prod.fst <$> M.runFrom Z (g x) := by
+  unfold link
+  rw [h, ProbOracleComp.sample_map, bind_map_left]
+
+/-- Linking against a machine whose initial state is fixed runs the program from it. -/
+theorem link_of_init_pure (M : Machine I₁ E) (s : M.State) (h : M.init = pure s)
+    (Z : ProbOracleComp E α) : M.link Z = Prod.fst <$> M.runFrom Z s := by
+  unfold link
+  rw [h, ProbOracleComp.sample_pure, pure_bind]
 
 /-- A composition with an inner machine whose initial state is fixed. -/
 theorem comp_init_pure {ιJ : Type} {J : ιJ → Type} (A : Machine J E) (P : Machine I₁ J)

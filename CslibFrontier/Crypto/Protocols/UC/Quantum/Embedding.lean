@@ -131,7 +131,7 @@ end QInit
 /-! ### Open obligations
 
 The statements are fixed. Each `Prop` below is proved by the theorem of the same name in
-lower camel case, currently collected in `CslibFrontier.Crypto.Protocols.UC.Quantum.Skeleton`. -/
+lower camel case, proved in `CslibFrontier.Crypto.Protocols.UC.Quantum.Laws`. -/
 
 /-- Statement of `qexec_onWires`, the **embedding theorem**: running an adversary on the wires
 `ι κ` of a larger register gives the same law as running it at top level, with the other wires

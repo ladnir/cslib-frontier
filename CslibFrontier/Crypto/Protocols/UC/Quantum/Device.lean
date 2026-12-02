@@ -162,8 +162,8 @@ end QInit
 /-! ### Open obligations
 
 The statements are fixed. Each `Prop` below is proved by the theorem of the same name in
-lower camel case (`QHandlerMap` by `qHandler_map`), currently collected in
-`CslibFrontier.Crypto.Protocols.UC.Quantum.Skeleton`. -/
+lower camel case (`QHandlerMap` by `qHandler_map`), proved in
+`CslibFrontier.Crypto.Protocols.UC.Quantum.Laws`. -/
 
 /-- Statement of `qHandler_map`, **device naturality**: an operation on the wires `ι` of a
 register is the same operation on a register of those wires whose reference also holds the other

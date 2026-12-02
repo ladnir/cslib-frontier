@@ -337,6 +337,12 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.Functionality
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Execution
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Embedding
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Security
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Proofs.DeviceLaws
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Proofs.FunctionalityLaws
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Proofs.ExecutionLaws
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Proofs.EmbeddingLaws
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Proofs.SecurityLaws
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Laws
 public import CslibFrontier.Probability.PlantedClique.Recovery
 public import CslibFrontier.Computability.DecisionTree.Leaves
 public import CslibFrontier.Computability.Complexity.Reduction.Levin

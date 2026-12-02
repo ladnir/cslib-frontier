@@ -201,7 +201,7 @@ noncomputable def qaccept (π : OpenProtocol Ih n In Out NetQ NetR)
 /-! ### Open obligations
 
 The statements are fixed. Each `Prop` below is proved by the theorem of the same name in
-lower camel case, currently collected in `CslibFrontier.Crypto.Protocols.UC.Quantum.Skeleton`. -/
+lower camel case, proved in `CslibFrontier.Crypto.Protocols.UC.Quantum.Laws`. -/
 
 /-- Statement of `qexec_classical_hybrid`, **classical agreement, hybrid form**: classical actors,
 which never use a wire or the hybrid's quantum port, recover the classical execution of the

@@ -204,8 +204,8 @@ end QSimulatesBy
 /-! ### Open obligations
 
 The statements are fixed. Each `Prop` below is proved by the theorem of the same name in
-lower camel case (`QEmulatesWithin.Refl` by `QEmulatesWithin.refl`), currently collected in
-`CslibFrontier.Crypto.Protocols.UC.Quantum.Skeleton`. -/
+lower camel case (`QEmulatesWithin.Refl` by `QEmulatesWithin.refl`), proved in
+`CslibFrontier.Crypto.Protocols.UC.Quantum.Laws`. -/
 
 /-- Statement of `QEmulatesWithin.refl`: every protocol emulates itself. The simulator is the
 adversary with no extra wires (`A.pad 0`), whose `comp` with `relabel` costs `2 pA + 1` calls per

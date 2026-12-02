@@ -169,7 +169,7 @@ noncomputable example (x y : ℕ) (H₀ : (Fin x → Bool) → Fin y → Bool) :
 /-! ### Open obligations
 
 The statements are fixed. Each `Prop` below is proved by the theorem of the same name in
-lower camel case, currently collected in `CslibFrontier.Crypto.Protocols.UC.Quantum.Skeleton`. -/
+lower camel case, proved in `CslibFrontier.Crypto.Protocols.UC.Quantum.Laws`. -/
 
 /-- Statement of `corruptRouter_comp`: static-corruption routing commutes with composing a
 protocol with the machine answering its imports (its hybrids). -/

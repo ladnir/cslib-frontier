@@ -7705,6 +7705,15 @@ public import CslibFrontier.GameTheory.LoadBalancing.RelatedPureLower
 public import CslibFrontier.Algorithms.Lean.EditDistance.HammingEmbedding
 public import CslibFrontier.Computability.QueryComplexity.Quantum.ValueQueryUpdate
 public import CslibFrontier.Computability.QueryComplexity.Quantum.XorOracle
+public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.Collision
+public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.Commutator
+public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.Database
+public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.Register
+public import CslibFrontier.Computability.QueryComplexity.Quantum.PurifiedOracle.Basic
+public import CslibFrontier.Computability.QueryComplexity.Quantum.PurifiedOracle.LocalQuery
+public import CslibFrontier.Computability.QueryComplexity.Quantum.PurifiedOracle.Occupation
+public import CslibFrontier.Computability.QueryComplexity.Quantum.PurifiedOracle.OuterCell
+public import CslibFrontier.Foundations.Quantum.TableRegister
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Create
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Metadata.Correctness
 public import CslibFrontier.Foundations.Combinatorics.LineCode.HighRate.Packing
@@ -8287,6 +8296,8 @@ public import CslibFrontier.Crypto.Computational.SIS.ModulusSwitch.Failure
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.PureState
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QueryHybrid
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QueryCoupling
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.FreshPair.Programs
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.FreshPair.TableOracle
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Triple
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.Analytic

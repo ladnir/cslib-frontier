@@ -8322,6 +8322,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.RoutedOracle.Bridge
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.RoutedOracle.Read
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.RoutedOracle.Run
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.RoutedOracle.Sparse
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.RoutedOracle.Support
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.RoutedOracle.Theorem
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.SampleSwap
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Truncation

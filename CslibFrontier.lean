@@ -8302,6 +8302,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.ClosedRun
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.FreshPair.Programs
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.FreshPair.TableOracle
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.ExtractableOracle
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.ExtractableOracle.Support
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Extraction.Bridge
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Extraction.Final
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Extraction.Layout

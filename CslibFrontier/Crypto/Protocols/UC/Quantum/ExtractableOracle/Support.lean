@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.ExtractableOracle
+import CslibFrontier.Crypto.Protocols.UC.Machine.Support
 
 /-! # Possible results of the activations of the extractable oracle
 
@@ -34,22 +35,13 @@ public section
 
 namespace Cslib.Crypto.Protocols.UC.Quantum.Extraction
 
-/-- A call followed by a continuation: its possible results are those of the continuation at
-some reply. -/
-private theorem mem_support_liftBind {ι : Type} {spec : ι → Type} {α : Type} {i : ι}
-    {cont : spec i → OracleComp spec α} {x : α} :
-    x ∈ OracleComp.support (PFunctor.FreeM.liftBind i cont : OracleComp spec α) ↔
-      ∃ a, x ∈ OracleComp.support (cont a) := by
-  change x ∈ ⋃ a ∈ (Set.univ : Set (spec i)), OracleComp.support (cont a) ↔ _
-  simp
-
 variable {X : Type} [Fintype X] [LinearOrder X] {n a : ℕ}
 
 /-- **A query activation** leaves the bookkeeping. -/
 theorem mem_support_queryAct (addr : (Fin a → Bool) → Option X) (b : Book X n)
     {y : Unit × Book X n} (hy : y ∈ OracleComp.support (queryAct addr b)) : y.2 = b := by
   unfold queryAct at hy
-  obtain ⟨_, hy⟩ := mem_support_liftBind.mp hy
+  obtain ⟨_, hy⟩ := Cslib.OracleComp.mem_support_liftBind.mp hy
   have hy' : y = ((), b) := hy
   rw [hy']
 
@@ -57,9 +49,9 @@ theorem mem_support_queryAct (addr : (Fin a → Bool) → Option X) (b : Book X 
 theorem mem_support_readAct (x : X) (b : Book X n) {y : (Fin n → Bool) × Book X n}
     (hy : y ∈ OracleComp.support (readAct x b)) : y.2 = b.read x y.1 := by
   unfold readAct DBLayout.readStep at hy
-  obtain ⟨_, hy⟩ := mem_support_liftBind.mp hy
-  obtain ⟨v, hy⟩ := mem_support_liftBind.mp hy
-  obtain ⟨_, hy⟩ := mem_support_liftBind.mp hy
+  obtain ⟨_, hy⟩ := Cslib.OracleComp.mem_support_liftBind.mp hy
+  obtain ⟨v, hy⟩ := Cslib.OracleComp.mem_support_liftBind.mp hy
+  obtain ⟨_, hy⟩ := Cslib.OracleComp.mem_support_liftBind.mp hy
   have hy' : y = (v, b.read x v) := hy
   rw [hy']
 
@@ -68,9 +60,9 @@ theorem mem_support_readAct (x : X) (b : Book X n) {y : (Fin n → Bool) × Book
 theorem mem_support_extractAct (t : Fin n → Bool) (b : Book X n) {y : Option X × Book X n}
     (hy : y ∈ OracleComp.support (extractAct t b)) : y.2 = b.extract t y.1 := by
   unfold extractAct at hy
-  obtain ⟨_, hy⟩ := mem_support_liftBind.mp hy
-  obtain ⟨c, hy⟩ := mem_support_liftBind.mp hy
-  obtain ⟨_, hy⟩ := mem_support_liftBind.mp hy
+  obtain ⟨_, hy⟩ := Cslib.OracleComp.mem_support_liftBind.mp hy
+  obtain ⟨c, hy⟩ := Cslib.OracleComp.mem_support_liftBind.mp hy
+  obtain ⟨_, hy⟩ := Cslib.OracleComp.mem_support_liftBind.mp hy
   have hy' : y = (optDecode c, b.extract t (optDecode c)) := hy
   rw [hy']
 

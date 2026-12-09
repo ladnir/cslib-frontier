@@ -89,14 +89,6 @@ open scoped Kronecker InnerProductSpace
 
 section Generic
 
-/-- Minkowski's inequality in `ℓ²` (a private copy of the one in `Swap.lean`). -/
-private theorem sqrt_sum_add_sq_le' {ι : Type} [Fintype ι] (f g : ι → ℝ) :
-    √(∑ i, (f i + g i) ^ 2) ≤ √(∑ i, f i ^ 2) + √(∑ i, g i ^ 2) := by
-  have h := norm_add_le (WithLp.toLp 2 f : EuclideanSpace ℝ ι) (WithLp.toLp 2 g)
-  rw [← WithLp.toLp_add] at h
-  simpa only [EuclideanSpace.norm_eq, Real.norm_eq_abs, sq_abs, WithLp.ofLp_toLp,
-    Pi.add_apply] using h
-
 /-- **Splitting a square-root bound over outcomes**: if `√(s r) ≤ a r + C b r` for each outcome
 `r`, then `√(∑ s) ≤ √(∑ a²) + C √(∑ b²)`, by Minkowski's inequality. -/
 private theorem sqrt_sum_le_of_le {R : Type} [Fintype R] {s a b : R → ℝ} {C : ℝ}
@@ -107,7 +99,7 @@ private theorem sqrt_sum_le_of_le {R : Type} [Fintype R] {s a b : R → ℝ} {C 
     (Real.sqrt_le_left (add_nonneg (ha r) (mul_nonneg hC (hb r)))).1 (h r)
   calc √(∑ r, s r) ≤ √(∑ r, (a r + C * b r) ^ 2) :=
         Real.sqrt_le_sqrt (Finset.sum_le_sum fun r _ => h1 r)
-    _ ≤ √(∑ r, a r ^ 2) + √(∑ r, (C * b r) ^ 2) := sqrt_sum_add_sq_le' _ _
+    _ ≤ √(∑ r, a r ^ 2) + √(∑ r, (C * b r) ^ 2) := sqrt_sum_add_sq_le _ _
     _ = √(∑ r, a r ^ 2) + C * √(∑ r, b r ^ 2) := by
         simp only [mul_pow]
         rw [← Finset.mul_sum, Real.sqrt_mul (sq_nonneg C), Real.sqrt_sq hC]
@@ -123,30 +115,8 @@ private theorem commute_kronecker_one {ι κ : Type} [Fintype ι] [Fintype κ] [
   change _ * _ = _ * _
   rw [← mul_kronecker_mul, ← mul_kronecker_mul, h.eq]
 
-/-- For self-adjoint projectors `P`, `Q` with `Q P Q = c Q`, `‖P Q φ‖² = c ‖Q φ‖²` (a private
-copy of the one in `Compressed.lean`). -/
-private theorem norm_sq_proj_apply_proj' {ι : Type} [Fintype ι] [DecidableEq ι]
-    {P Q : Matrix ι ι ℂ} {c : ℝ} (hP : Pᴴ = P) (hPP : P * P = P) (hQ : Qᴴ = Q)
-    (hQQ : Q * Q = Q) (hQPQ : Q * P * Q = (c : ℂ) • Q) (φ : EuclideanSpace ℂ ι) :
-    ‖P.toEuclideanLin (Q.toEuclideanLin φ)‖ ^ 2 = c * ‖Q.toEuclideanLin φ‖ ^ 2 := by
-  have e1 : ⟪P.toEuclideanLin (Q.toEuclideanLin φ), P.toEuclideanLin (Q.toEuclideanLin φ)⟫_ℂ =
-      ⟪Q.toEuclideanLin φ, P.toEuclideanLin (Q.toEuclideanLin φ)⟫_ℂ := by
-    rw [inner_toEuclideanLin_left, hP, ← toEuclideanLin_mul_apply P P, hPP]
-  have e2 : ⟪Q.toEuclideanLin φ, P.toEuclideanLin (Q.toEuclideanLin φ)⟫_ℂ =
-      (c : ℂ) * ⟪φ, Q.toEuclideanLin φ⟫_ℂ := by
-    rw [inner_toEuclideanLin_left, hQ, ← toEuclideanLin_mul_apply P Q,
-      ← toEuclideanLin_mul_apply Q (P * Q), ← Matrix.mul_assoc, hQPQ, map_smul,
-      LinearMap.smul_apply, inner_smul_right]
-  have e3 : ⟪Q.toEuclideanLin φ, Q.toEuclideanLin φ⟫_ℂ = ⟪φ, Q.toEuclideanLin φ⟫_ℂ := by
-    rw [inner_toEuclideanLin_left, hQ, ← toEuclideanLin_mul_apply Q Q, hQQ]
-  have key : ⟪P.toEuclideanLin (Q.toEuclideanLin φ), P.toEuclideanLin (Q.toEuclideanLin φ)⟫_ℂ =
-      (c : ℂ) * ⟪Q.toEuclideanLin φ, Q.toEuclideanLin φ⟫_ℂ := by
-    rw [e1, e2, e3]
-  rw [← inner_self_eq_norm_sq (𝕜 := ℂ), ← inner_self_eq_norm_sq (𝕜 := ℂ), key,
-    RCLike.re_to_complex, RCLike.re_to_complex, Complex.re_ofReal_mul]
-
 /-- The squared norm of a diagonal operator applied to a vector. -/
-private theorem norm_sq_diagonal_apply {ι : Type} [Fintype ι] [DecidableEq ι] (d : ι → ℂ)
+theorem norm_sq_diagonal_apply {ι : Type} [Fintype ι] [DecidableEq ι] (d : ι → ℂ)
     (φ : EuclideanSpace ℂ ι) :
     ‖(diagonal d).toEuclideanLin φ‖ ^ 2 = ∑ i, ‖d i‖ ^ 2 * ‖φ.ofLp i‖ ^ 2 := by
   simp only [EuclideanSpace.norm_sq_eq, Matrix.toLpLin_apply, mulVec_diagonal,
@@ -354,13 +324,6 @@ theorem conjTranspose_regOp (x : X) (B : Matrix (Fin (n + 1) → Bool) (Fin (n +
     (L.regOp Ref x B)ᴴ = L.regOp Ref x Bᴴ := by
   rw [regOp, regOp, conjTranspose_dbOp, TableRegister.conjTranspose_tableOp]
 
-private theorem tableOp_sub' (x : X) (B B' : Matrix (Fin (n + 1) → Bool) (Fin (n + 1) → Bool) ℂ) :
-    TableRegister.tableOp (W := fun _ : X => Fin (n + 1) → Bool) x (B - B') =
-      TableRegister.tableOp x B - TableRegister.tableOp x B' := by
-  ext T T'
-  simp only [TableRegister.tableOp_apply, Matrix.sub_apply]
-  split_ifs <;> simp
-
 omit [Fintype Ref] in
 theorem regOp_add (x : X) (B B' : Matrix (Fin (n + 1) → Bool) (Fin (n + 1) → Bool) ℂ) :
     L.regOp Ref x (B + B') = L.regOp Ref x B + L.regOp Ref x B' := by
@@ -369,7 +332,7 @@ theorem regOp_add (x : X) (B B' : Matrix (Fin (n + 1) → Bool) (Fin (n + 1) →
 omit [Fintype Ref] in
 theorem regOp_sub (x : X) (B B' : Matrix (Fin (n + 1) → Bool) (Fin (n + 1) → Bool) ℂ) :
     L.regOp Ref x (B - B') = L.regOp Ref x B - L.regOp Ref x B' := by
-  rw [regOp, regOp, regOp, tableOp_sub', dbOp_sub]
+  rw [regOp, regOp, regOp, TableRegister.tableOp_sub, dbOp_sub]
 
 omit [Fintype Ref] in
 theorem regOp_smul (x : X) (c : ℂ) (B : Matrix (Fin (n + 1) → Bool) (Fin (n + 1) → Bool) ℂ) :
@@ -384,28 +347,6 @@ omit [Fintype Ref] in
 @[simp] theorem regOp_zero (x : X) : L.regOp Ref x 0 = 0 := by
   have h := L.regOp_smul Ref x 0 1
   rwa [zero_smul, zero_smul] at h
-
-private theorem blockEmbed_add' (M M' : Matrix (Option (Fin n → Bool)) (Option (Fin n → Bool)) ℂ)
-    (N N' : Matrix (EmbCompl (regEmbed n)) (EmbCompl (regEmbed n)) ℂ) :
-    blockEmbed (regEmbed n) (M + M') (N + N') =
-      blockEmbed (regEmbed n) M N + blockEmbed (regEmbed n) M' N' := by
-  symm
-  rw [eq_blockEmbed_iff]
-  ext (a | c) (b | d) <;> simp
-
-private theorem blockEmbed_smul' (c : ℂ)
-    (M : Matrix (Option (Fin n → Bool)) (Option (Fin n → Bool)) ℂ)
-    (N : Matrix (EmbCompl (regEmbed n)) (EmbCompl (regEmbed n)) ℂ) :
-    blockEmbed (regEmbed n) (c • M) (c • N) = c • blockEmbed (regEmbed n) M N := by
-  symm
-  rw [eq_blockEmbed_iff]
-  ext (a | c) (b | d) <;> simp
-
-private theorem blockEmbed_zero' :
-    blockEmbed (regEmbed n) (0 : Matrix (Option (Fin n → Bool)) (Option (Fin n → Bool)) ℂ) 0 =
-      0 := by
-  have h := blockEmbed_smul' (n := n) 0 0 0
-  rwa [zero_smul, zero_smul, zero_smul] at h
 
 /-! #### The lock and the compressed subspace -/
 
@@ -432,7 +373,7 @@ theorem lock_mul_lock (x : X) (h h' : Fin n → Bool) :
     Matrix.mul_zero]
   split_ifs
   · rfl
-  · rw [blockEmbed_zero', regOp_zero]
+  · rw [blockEmbed_zero, regOp_zero]
 
 theorem lock_mul_self (x : X) (h : Fin n → Bool) :
     L.lock Ref x h * L.lock Ref x h = L.lock Ref x h := by
@@ -554,7 +495,7 @@ theorem norm_sq_one_sub_valueIs_lock_le (x : X) (t : Fin n → Bool)
       L.regOp Ref x (blockEmbed (regEmbed n) (1 - Matrix.single (some t) (some t) 1) 1) := by
     rw [valueIs_eq_regOp, ← regOp_one L Ref x, ← regOp_sub, ← blockEmbed_one (e := regEmbed n),
       embedOpZero, blockEmbed_sub, sub_zero]
-  rw [hP, norm_sq_proj_apply_proj' (c := 2 * (Fintype.card (Fin n → Bool) : ℝ)⁻¹ -
+  rw [hP, norm_sq_proj_apply_proj (c := 2 * (Fintype.card (Fin n → Bool) : ℝ)⁻¹ -
     (Fintype.card (Fin n → Bool) : ℝ)⁻¹ ^ 2)]
   · refine mul_le_mul_of_nonneg_right ?_ (sq_nonneg _)
     rw [natCast_card_bits, div_eq_mul_inv]
@@ -568,7 +509,7 @@ theorem norm_sq_one_sub_valueIs_lock_le (x : X) (t : Fin n → Bool)
   · exact L.conjTranspose_lock Ref x t
   · exact L.lock_mul_self Ref x t
   · rw [lock, regOp_mul, regOp_mul, embedOpZero, blockEmbed_mul, blockEmbed_mul,
-      FsF_mul_one_sub_mul_FsF, Matrix.zero_mul, Matrix.zero_mul, ← regOp_smul, ← blockEmbed_smul',
+      FsF_mul_one_sub_mul_FsF, Matrix.zero_mul, Matrix.zero_mul, ← regOp_smul, blockEmbed_smul,
       smul_zero]
 
 /-! #### The read step under the read splitting -/
@@ -632,14 +573,16 @@ theorem dbOp_eq_readSplit (M : Matrix (DenseWires X n) (DenseWires X n) ℂ) :
     by_cases h2 : (fun j : L.OffSD => z j.val) = fun j => z' j.val <;>
     by_cases h3 : r = r' <;> simp [h1, h2, h3]
 
-omit [LinearOrder X] in
+omit [LinearOrder X] [Fintype Ref] in
 /-- The scratch measurement under the read splitting. -/
 theorem placedOutcome_scr_eq (v : Fin n → Bool) :
     placedOutcome Ref L.scr v =
       (diagonal (fun p : (Fin n → Bool) × DenseWires X n => if p.1 = v then (1 : ℂ) else 0) ⊗ₖ
         (1 : Matrix ((L.OffSD → Bool) × Ref) ((L.OffSD → Bool) × Ref) ℂ)).submatrix
         (L.readSplit Ref) (L.readSplit Ref) := by
-  rw [diagonal_kronecker_one_submatrix, placedOutcome_eq, outcomeProjection_eq_diagonal]
+  rw [diagonal_kronecker_one_submatrix, placedOutcome, outcomeProjection_eq_diagonal,
+    ← diagonal_one, diagonal_kronecker_diagonal]
+  simp only [mul_one]
   rfl
 
 omit [LinearOrder X] [Fintype Ref] in
@@ -752,7 +695,7 @@ theorem readOp_apply_of_compressed {φ : EuclideanSpace ℂ (ClosedDev V Ref)}
         · rw [ite_eq_left hv, ite_eq_left hv, Matrix.mul_add, Matrix.add_mul,
             F_mul_single_none_mul_F,
             ← zero_add (1 : Matrix (EmbCompl (regEmbed n)) (EmbCompl (regEmbed n)) ℂ),
-            blockEmbed_add', TableRegister.tableOp_add, dbOp_add, map_add, LinearMap.add_apply]
+            ← blockEmbed_add, TableRegister.tableOp_add, dbOp_add, map_add, LinearMap.add_apply]
           have hb := hc x
           rw [badOp, regOp] at hb
           rw [hb, add_zero]
@@ -1697,7 +1640,7 @@ private theorem norm_apply_le_of_normBound {ι : Type} [Fintype ι] [DecidableEq
     _ ≤ ‖P.toEuclideanLin ψ‖ + c * ‖ψ‖ := add_le_add hPG (hc ψ)
 
 /-- The pointwise bound of a weighted sum split by a function `f`. -/
-private theorem sum_ite_mul_le {ι O R : Type} [Fintype ι] [Fintype O] [DecidableEq O]
+theorem sum_ite_mul_le {ι O R : Type} [Fintype ι] [Fintype O] [DecidableEq O]
     (m : ι → ℝ) (hm : ∀ i, 0 ≤ m i) (f : ι → O) (c : O → ℝ) (col : ι → ℝ) (T : Finset R)
     (r : R → ι → ℝ) (h : ∀ i, c (f i) ≤ col i + ∑ x ∈ T, r x i) :
     ∑ ξ, c ξ * ∑ i, (if f i = ξ then (1 : ℝ) else 0) * m i ≤
@@ -1715,11 +1658,13 @@ private theorem sum_ite_mul_le {ι O R : Type} [Fintype ι] [Fintype O] [Decidab
         congr 1
         exact Finset.sum_comm
 
-private theorem norm_sq_ite_one_zero (p : Prop) [Decidable p] :
+/-- The squared norm of a `1`/`0` indicator is the same indicator. -/
+theorem norm_sq_ite_one_zero (p : Prop) [Decidable p] :
     ‖(if p then (1 : ℂ) else 0)‖ ^ 2 = if p then (1 : ℝ) else 0 := by
   split_ifs <;> simp
 
-private theorem norm_sq_ite_zero_one (p : Prop) [Decidable p] :
+/-- The squared norm of a `0`/`1` indicator is the same indicator. -/
+theorem norm_sq_ite_zero_one (p : Prop) [Decidable p] :
     ‖(if p then (0 : ℂ) else 1)‖ ^ 2 = if p then (0 : ℝ) else 1 := by
   split_ifs <;> simp
 
@@ -2085,7 +2030,7 @@ theorem cSparse_zeroVec (ρ : EuclideanSpace ℂ Ref) : L.CSparse Ref 0 (zeroVec
   simp [dbSize] at hz
 
 /-- The plus projector of a register, extended by `1` on the junk, has no entry into `|⊥⟩`. -/
-private theorem blockEmbed_plusProj_apply_none (w : Fin (n + 1) → Bool) :
+theorem blockEmbed_plusProj_apply_none (w : Fin (n + 1) → Bool) :
     blockEmbed (regEmbed n) (plusProj (Fin n → Bool)) 1 w (regEmbed n none) = 0 := by
   by_cases hw : ∃ o, regEmbed n o = w
   · obtain ⟨o, rfl⟩ := hw
@@ -2128,7 +2073,7 @@ variable {V : Type} [Wires V] {X : Type} [Fintype X] [LinearOrder X] {n : ℕ} {
 
 /-- **The union bound on a basis state**: the first hit of `t` misses a register of `T` only on a
 collision, or on a register of `T` that does not decode to `some t`. -/
-private theorem firstHit_miss_le (t : Fin n → Bool) (T : Finset X) (y : DenseWires X n) :
+theorem firstHit_miss_le (t : Fin n → Bool) (T : Finset X) (y : DenseWires X n) :
     (if ∃ x ∈ T, firstHit (valueHit t) y ≠ some x then (1 : ℝ) else 0) ≤
       (if HasCollision (fun (_ : X) (v : Fin n → Bool) => v) (dbDec y) then 1 else 0) +
         ∑ x ∈ T, if regDec (y x) = some t then (0 : ℝ) else 1 := by
@@ -2162,7 +2107,7 @@ private theorem firstHit_miss_le (t : Fin n → Bool) (T : Finset X) (y : DenseW
 
 /-- **The union bound on vectors**: the first-hit mass off the registers of `T` is at most the
 collision mass plus the masses of the registers of `T` off `t`. -/
-private theorem sum_firstHitMeas_le (L : DBLayout V X n) (t : Fin n → Bool) (T : Finset X)
+theorem sum_firstHitMeas_le (L : DBLayout V X n) (t : Fin n → Bool) (T : Finset X)
     (χ : EuclideanSpace ℂ (ClosedDev V Ref)) :
     ∑ ξ, (if ∃ x ∈ T, ξ ≠ some x then (1 : ℝ) else 0) *
         ‖(L.firstHitMeas Ref t ξ).toEuclideanLin χ‖ ^ 2 ≤

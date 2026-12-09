@@ -1107,11 +1107,9 @@ theorem pathMass_allPlus_le (hS : Eq4Setup Sp K t G Γ β) {Q : ℕ}
   rw [freshLoss]
   ring
 
--- The statement keeps `[DecidableEq α]`, which its type does not use, so that it stays as audited.
-set_option linter.unusedDecidableInType false in
 /-- **Eq. (4) for the runs**: the mean over a uniform table of the expected final score of the
 runs `Y T` from a unit vector `ψ` is at most `L_Q β²`. -/
-theorem expect_score_le [Fintype α] [DecidableEq α] (hS : Eq4Setup Sp K t G Γ β) {Q : ℕ}
+theorem expect_score_le [Fintype α] (hS : Eq4Setup Sp K t G Γ β) {Q : ℕ}
     {Y : Table Val → ProbOracleComp (ClosedPorts V) α} (h : TableLocal Ref Q Y) (hQK : Q ≤ K)
     (ψ : EuclideanSpace ℂ (ClosedDev V Ref)) (hψ1 : ‖ψ‖ = 1) (hψ : Sp 0 (allPlus ψ)) :
     (Fintype.card (Table Val) : ℝ)⁻¹ * ∑ T, ∑ b, G b T *

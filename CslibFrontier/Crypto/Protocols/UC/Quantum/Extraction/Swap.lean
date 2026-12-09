@@ -230,7 +230,7 @@ private theorem norm_toLp_real {ι : Type} [Fintype ι] (g : ι → ℝ) :
   simp
 
 /-- Minkowski's inequality in `ℓ²`. -/
-private theorem sqrt_sum_add_sq_le {ι : Type} [Fintype ι] (f g : ι → ℝ) :
+theorem sqrt_sum_add_sq_le {ι : Type} [Fintype ι] (f g : ι → ℝ) :
     √(∑ i, (f i + g i) ^ 2) ≤ √(∑ i, f i ^ 2) + √(∑ i, g i ^ 2) := by
   have h := norm_add_le (WithLp.toLp 2 f : EuclideanSpace ℝ ι) (WithLp.toLp 2 g)
   rw [← WithLp.toLp_add, norm_toLp_real, norm_toLp_real, norm_toLp_real] at h

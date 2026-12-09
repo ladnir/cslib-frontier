@@ -221,6 +221,23 @@ theorem blockEmbed_sub (M M' : Matrix A A ℂ) (N N' : Matrix (EmbCompl e) (EmbC
   rw [eq_blockEmbed_iff]
   ext (a | c) (b | d) <;> simp
 
+/-- `blockEmbed` is additive in its two blocks. -/
+theorem blockEmbed_add (M M' : Matrix A A ℂ) (N N' : Matrix (EmbCompl e) (EmbCompl e) ℂ) :
+    blockEmbed e M N + blockEmbed e M' N' = blockEmbed e (M + M') (N + N') := by
+  rw [eq_blockEmbed_iff]
+  ext (a | c) (b | d) <;> simp
+
+/-- `blockEmbed` commutes with scalars. -/
+theorem blockEmbed_smul (c : ℂ) (M : Matrix A A ℂ) (N : Matrix (EmbCompl e) (EmbCompl e) ℂ) :
+    c • blockEmbed e M N = blockEmbed e (c • M) (c • N) := by
+  rw [eq_blockEmbed_iff]
+  ext (a | k) (b | l) <;> simp
+
+/-- `blockEmbed` of two zero blocks is zero. -/
+theorem blockEmbed_zero : blockEmbed e (0 : Matrix A A ℂ) 0 = 0 := by
+  have h := blockEmbed_smul (e := e) 0 0 0
+  rwa [zero_smul, zero_smul, zero_smul, eq_comm] at h
+
 theorem conjTranspose_blockEmbed (M : Matrix A A ℂ) (N : Matrix (EmbCompl e) (EmbCompl e) ℂ) :
     (blockEmbed e M N)ᴴ = blockEmbed e Mᴴ Nᴴ := by
   rw [blockEmbed, conjTranspose_submatrix, fromBlocks_conjTranspose, conjTranspose_zero,
@@ -1364,7 +1381,8 @@ end ReadTheorem
 
 section Gates
 
-private theorem norm_toLp_comp_equiv {ι κ : Type*} [Fintype ι] [Fintype κ] (e : κ ≃ ι)
+/-- Reindexing the coordinates of a vector along an equivalence keeps its norm. -/
+theorem norm_toLp_comp_equiv {ι κ : Type*} [Fintype ι] [Fintype κ] (e : κ ≃ ι)
     (u : ι → ℂ) :
     ‖(WithLp.toLp 2 (u ∘ e) : EuclideanSpace ℂ κ)‖ = ‖(WithLp.toLp 2 u : EuclideanSpace ℂ ι)‖ := by
   simp only [EuclideanSpace.norm_eq, Function.comp_apply]
@@ -1372,13 +1390,14 @@ private theorem norm_toLp_comp_equiv {ι κ : Type*} [Fintype ι] [Fintype κ] (
   exact e.sum_comp fun i => ‖u i‖ ^ 2
 
 /-- Reindexing a matrix reindexes its action. -/
-private theorem norm_submatrix_toEuclideanLin {ι κ : Type*} [Fintype ι] [DecidableEq ι]
+theorem norm_submatrix_toEuclideanLin {ι κ : Type*} [Fintype ι] [DecidableEq ι]
     [Fintype κ] [DecidableEq κ] (A : Matrix ι ι ℂ) (e : κ ≃ ι) (φ : EuclideanSpace ℂ κ) :
     ‖(A.submatrix e e).toEuclideanLin φ‖ =
       ‖A.toEuclideanLin (WithLp.toLp 2 (φ.ofLp ∘ e.symm))‖ := by
   rw [Matrix.toLpLin_apply, submatrix_mulVec_equiv, norm_toLp_comp_equiv, Matrix.toLpLin_apply]
 
-private theorem norm_toLp_comp_symm {ι κ : Type*} [Fintype ι] [Fintype κ] (e : κ ≃ ι)
+/-- Reindexing a vector along the inverse of an equivalence keeps its norm. -/
+theorem norm_toLp_comp_symm {ι κ : Type*} [Fintype ι] [Fintype κ] (e : κ ≃ ι)
     (φ : EuclideanSpace ℂ κ) :
     ‖(WithLp.toLp 2 (φ.ofLp ∘ e.symm) : EuclideanSpace ℂ ι)‖ = ‖φ‖ := by
   rw [← norm_toLp_comp_equiv e]

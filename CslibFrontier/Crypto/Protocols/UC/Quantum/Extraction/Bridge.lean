@@ -93,13 +93,6 @@ open scoped Kronecker
 
 section Generic
 
-/-- A product of rectangular matrices acts on a vector factor by factor. -/
-private theorem toEuclideanLin_mul_apply' {m k o : Type} [Fintype k] [Fintype o]
-    [DecidableEq k] [DecidableEq o] (A : Matrix m k ℂ) (B : Matrix k o ℂ)
-    (φ : EuclideanSpace ℂ o) :
-    (A * B).toEuclideanLin φ = A.toEuclideanLin (B.toEuclideanLin φ) := by
-  rw [Matrix.toLpLin_mul_same, LinearMap.comp_apply]
-
 /-- **Extension by zero along an embedding**, as a linear map. -/
 noncomputable def embedVecLin {A B : Type} [Fintype A] [DecidableEq B] (e : A ↪ B) :
     EuclideanSpace ℂ A →ₗ[ℂ] EuclideanSpace ℂ B where
@@ -171,22 +164,6 @@ private theorem FAllD_mul_ctrl_mul_FAllD_apply (K : Database Vx → Matrix D D �
     refine Finset.sum_eq_zero fun b₁ _ => ?_
     simp [FAllD, Matrix.one_apply_ne hd₁]
   · simp
-
-variable [∀ x, Nonempty (Vx x)]
-
-/-- A copy of the private `Cslib.Quantum.CompressedOracle.conj_ctrl_mul_J`:
-`F^{⊗X} · ctrl K · F^{⊗X}` intertwines through `J` with `ctrl (K ∘ some)`. -/
-private theorem conj_ctrl_mul_J' (K : Database Vx → Matrix D D ℂ) :
-    FAllD D Vx * ctrl K * FAllD D Vx * J D Vx =
-      J D Vx * ctrl fun T : Table Vx => K fun x => some (T x) := by
-  rw [J]
-  calc FAllD D Vx * ctrl K * FAllD D Vx * (FAllD D Vx * ((1 : Matrix D D ℂ) ⊗ₖ embedSome Vx)) =
-        FAllD D Vx * ctrl K * (FAllD D Vx * FAllD D Vx) * ((1 : Matrix D D ℂ) ⊗ₖ embedSome Vx) := by
-        simp only [Matrix.mul_assoc]
-    _ = FAllD D Vx * (ctrl K * ((1 : Matrix D D ℂ) ⊗ₖ embedSome Vx)) := by
-        rw [FAllD_mul_self, Matrix.mul_one, Matrix.mul_assoc]
-    _ = _ := by
-        rw [ctrl_mul_embedSome, Matrix.mul_assoc]
 
 end Database
 
@@ -795,7 +772,7 @@ private theorem bridge_intertwine (hι : L.Avoids ι)
     (φ : EuclideanSpace ℂ (ClosedDev W Ref × Table (fun _ : X => Fin n → Bool))) :
     B.toEuclideanLin (bridge Ref hι φ) = bridge Ref hι (K.toEuclideanLin φ) := by
   rw [bridge_apply, bridge_apply, toEuclideanLin_embedVec_of_apply h1 h2,
-    ← toEuclideanLin_mul_apply', hMJ, toEuclideanLin_mul_apply']
+    ← toEuclideanLin_mul_apply_rect, hMJ, toEuclideanLin_mul_apply_rect]
 
 /-! ##### Gates and measurements of the program's wires -/
 
@@ -988,7 +965,7 @@ theorem bridge_query (hι : L.Avoids ι) (hq : L.QueryWires (aw.trans ι) (ow.tr
         (tableQueryGate addr T)).toEuclideanLin φ) := by
   simp only [tableQueryGate_eq_dbQueryGate]
   exact bridge_intertwine Ref hι (hι.placedGate_query_bridgeEmb Ref hq addr)
-    (hι.placedGate_query_compl Ref hq addr) (conj_ctrl_mul_J' _) φ
+    (hι.placedGate_query_compl Ref hq addr) (conj_ctrl_mul_J _) φ
 
 end Query
 
@@ -1120,7 +1097,7 @@ theorem bridge_read (hι : L.Avoids ι) (x : X) (v : Fin n → Bool)
         TableRegister.valueProj (D := ClosedDev W Ref) (W := fun _ : X => Fin n → Bool) x v :=
     readKraus_mul_J (D := ClosedDev W Ref) (V := fun _ : X => Fin n → Bool) x (fun _ => false) v
   have h := bridge_intertwine Ref hι (hι.readKraus_bridgeEmb Ref x v) h2 hMJ φ
-  rwa [toEuclideanLin_mul_apply', toEuclideanLin_mul_apply'] at h
+  rwa [toEuclideanLin_mul_apply_rect, toEuclideanLin_mul_apply_rect] at h
 
 end DBLayout
 

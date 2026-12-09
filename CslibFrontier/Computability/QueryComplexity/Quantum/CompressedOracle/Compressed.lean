@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.Database
-public import CslibFrontier.Computability.QueryComplexity.Quantum.PurifiedOracle.Basic
+public import CslibFrontier.Computability.QueryComplexity.Quantum.PurifiedOracle.Occupation
 public import CslibFrontier.Foundations.Quantum.Bipartite
 
 /-!
@@ -101,13 +101,6 @@ open scoped Kronecker InnerProductSpace
 
 /-! ### Matrices -/
 
-/-- A product of rectangular matrices acts on a vector factor by factor. -/
-private theorem toEuclideanLin_mul_apply' {m n o : Type*} [Fintype n] [Fintype o]
-    [DecidableEq n] [DecidableEq o] (A : Matrix m n ℂ) (B : Matrix n o ℂ)
-    (φ : EuclideanSpace ℂ o) :
-    (A * B).toEuclideanLin φ = A.toEuclideanLin (B.toEuclideanLin φ) := by
-  rw [Matrix.toLpLin_mul_same, LinearMap.comp_apply]
-
 private theorem single_self_eq_diagonal {ι : Type*} [DecidableEq ι] (w : ι) :
     Matrix.single w w (1 : ℂ) = diagonal fun w' => if w' = w then 1 else 0 := by
   ext i j
@@ -121,7 +114,7 @@ private theorem single_self_eq_diagonal {ι : Type*} [DecidableEq ι] (w : ι) :
   · rw [ite_eq_right hij, ite_eq_right fun h => hij (h.1.symm.trans h.2)]
 
 /-- For self-adjoint projectors `P`, `Q` with `Q P Q = c Q`, `‖P Q φ‖² = c ‖Q φ‖²`. -/
-private theorem norm_sq_proj_apply_proj {n : Type*} [Fintype n] [DecidableEq n]
+theorem norm_sq_proj_apply_proj {n : Type*} [Fintype n] [DecidableEq n]
     {P Q : Matrix n n ℂ} {c : ℝ} (hP : Pᴴ = P) (hPP : P * P = P) (hQ : Qᴴ = Q)
     (hQQ : Q * Q = Q) (hQPQ : Q * P * Q = (c : ℂ) • Q) (φ : EuclideanSpace ℂ n) :
     ‖P.toEuclideanLin (Q.toEuclideanLin φ)‖ ^ 2 = c * ‖Q.toEuclideanLin φ‖ ^ 2 := by
@@ -235,55 +228,13 @@ section Tables
 variable {X : Type*} [Fintype X] [DecidableEq X] {W : X → Type*} [∀ x, Fintype (W x)]
   [∀ x, DecidableEq (W x)]
 
-/-- The operator `⊗ₓ A x` on the tables: one operator on every register. -/
-private def tensorOp (A : (x : X) → Matrix (W x) (W x) ℂ) : Matrix (Table W) (Table W) ℂ :=
-  Matrix.of fun T T' => ∏ x, A x (T x) (T' x)
-
-omit [∀ x, DecidableEq (W x)] in
-private theorem tensorOp_mul (A B : (x : X) → Matrix (W x) (W x) ℂ) :
-    tensorOp A * tensorOp B = tensorOp fun x => A x * B x := by
-  ext T T'
-  simp only [tensorOp, Matrix.mul_apply, Matrix.of_apply, ← Finset.prod_mul_distrib]
-  exact (Fintype.prod_sum fun x w => A x (T x) w * B x w (T' x)).symm
-
-omit [DecidableEq X] [∀ x, Fintype (W x)] in
-private theorem tensorOp_one : tensorOp (fun x => (1 : Matrix (W x) (W x) ℂ)) = 1 := by
-  ext T T'
-  simp only [tensorOp, Matrix.of_apply, Matrix.one_apply]
-  rw [Fintype.prod_boole]
-  exact if_congr funext_iff.symm rfl rfl
-
-omit [DecidableEq X] [∀ x, Fintype (W x)] [∀ x, DecidableEq (W x)] in
-private theorem conjTranspose_tensorOp (A : (x : X) → Matrix (W x) (W x) ℂ) :
-    (tensorOp A)ᴴ = tensorOp fun x => (A x)ᴴ := by
-  ext T T'
-  simp only [tensorOp, conjTranspose_apply, Matrix.of_apply, star_prod]
-
-omit [∀ x, Fintype (W x)] in
-/-- An operator on one register is `M` on that register and `1` on every other. -/
-private theorem tableOp_eq_tensorOp (x : X) (M : Matrix (W x) (W x) ℂ) :
-    tableOp x M = tensorOp (update (fun y => (1 : Matrix (W y) (W y) ℂ)) x M) := by
-  ext T T'
-  simp only [tableOp_apply, tensorOp, Matrix.of_apply]
-  rw [Fintype.prod_eq_mul_prod_compl x, update_self]
-  have hrest : ∏ y ∈ ({x}ᶜ : Finset X),
-      update (fun y => (1 : Matrix (W y) (W y) ℂ)) x M y (T y) (T' y) =
-        ∏ y ∈ ({x}ᶜ : Finset X), if T y = T' y then (1 : ℂ) else 0 := by
-    refine Finset.prod_congr rfl fun y hy => ?_
-    have hyx : y ≠ x := by simpa using hy
-    simp only [update_of_ne hyx, Matrix.one_apply]
-  have hc : update T x (T' x) = T' ↔ ∀ y ∈ ({x}ᶜ : Finset X), T y = T' y := by
-    simp [update_eq_iff]
-  rw [hrest, Finset.prod_boole]
-  by_cases h : update T x (T' x) = T'
-  · rw [ite_eq_left h, ite_eq_left (hc.mp h), mul_one]
-  · rw [ite_eq_right h, ite_eq_right fun h' => h (hc.mpr h'), mul_zero]
-
 /-- Conjugating an operator on one register by `⊗ₓ A x`, with every `A x` an involution. -/
-private theorem tensorOp_mul_tableOp_mul_tensorOp (A : (x : X) → Matrix (W x) (W x) ℂ)
+private theorem prodOp_mul_tableOp_mul_prodOp (A : (x : X) → Matrix (W x) (W x) ℂ)
     (hA : ∀ x, A x * A x = 1) (x : X) (M : Matrix (W x) (W x) ℂ) :
-    tensorOp A * tableOp x M * tensorOp A = tableOp x (A x * M * A x) := by
-  rw [tableOp_eq_tensorOp, tableOp_eq_tensorOp, tensorOp_mul, tensorOp_mul]
+    PurifiedOracle.prodOp A * tableOp x M * PurifiedOracle.prodOp A =
+      tableOp x (A x * M * A x) := by
+  rw [PurifiedOracle.tableOp_eq_prodOp, PurifiedOracle.tableOp_eq_prodOp,
+    PurifiedOracle.prodOp_mul, PurifiedOracle.prodOp_mul]
   congr 1
   funext y
   by_cases hy : y = x
@@ -342,26 +293,26 @@ variable {X : Type*} [Fintype X] [DecidableEq X] {V : X → Type*} [∀ x, Finty
   [∀ x, DecidableEq (V x)]
 
 omit [DecidableEq X] in
-private theorem FAll_eq_tensorOp : FAll V = tensorOp fun x => F (V x) :=
+private theorem FAll_eq_prodOp : FAll V = PurifiedOracle.prodOp fun x => F (V x) :=
   rfl
 
 omit [DecidableEq X] in
 theorem conjTranspose_FAll : (FAll V)ᴴ = FAll V := by
-  rw [FAll_eq_tensorOp, conjTranspose_tensorOp]
+  rw [FAll_eq_prodOp, PurifiedOracle.conjTranspose_prodOp]
   simp only [F_conjTranspose]
 
 variable [∀ x, Nonempty (V x)]
 
 /-- `F^{⊗X}` is an involution. -/
 theorem FAll_mul_self : FAll V * FAll V = 1 := by
-  rw [FAll_eq_tensorOp, tensorOp_mul]
+  rw [FAll_eq_prodOp, PurifiedOracle.prodOp_mul]
   simp only [F_mul_self]
-  exact tensorOp_one
+  exact PurifiedOracle.prodOp_one
 
 /-- Conjugating an operator on register `x` by `F^{⊗X}` conjugates it by `F`. -/
 theorem FAll_mul_tableOp_mul_FAll (x : X) (M : Matrix (Option (V x)) (Option (V x)) ℂ) :
     FAll V * tableOp x M * FAll V = tableOp x (F (V x) * M * F (V x)) :=
-  tensorOp_mul_tableOp_mul_tensorOp _ (fun _ => F_mul_self) x M
+  prodOp_mul_tableOp_mul_prodOp _ (fun _ => F_mul_self) x M
 
 end FAll
 
@@ -536,7 +487,7 @@ theorem conjTranspose_J_mul_J : (J D V)ᴴ * J D V = 1 := by
 theorem norm_J_apply (χ : EuclideanSpace ℂ (D × Table V)) :
     ‖(J D V).toEuclideanLin χ‖ = ‖χ‖ := by
   have hJ : (J D V)ᴴ.toEuclideanLin ((J D V).toEuclideanLin χ) = χ := by
-    rw [← toEuclideanLin_mul_apply', conjTranspose_J_mul_J, Matrix.toLpLin_one,
+    rw [← toEuclideanLin_mul_apply_rect, conjTranspose_J_mul_J, Matrix.toLpLin_one,
       LinearMap.id_apply]
   have h : ⟪(J D V).toEuclideanLin χ, (J D V).toEuclideanLin χ⟫_ℂ = ⟪χ, χ⟫_ℂ := by
     rw [← LinearMap.adjoint_inner_right, ← Matrix.toEuclideanLin_conjTranspose_eq_adjoint, hJ]
@@ -592,7 +543,7 @@ theorem J_allPlus (ψ : EuclideanSpace ℂ D) :
   rfl
 
 /-- `F^{⊗X} · ctrl K · F^{⊗X}` intertwines through `J` with `ctrl (K ∘ some)`. -/
-private theorem conj_ctrl_mul_J (K : Database V → Matrix D D ℂ) :
+theorem conj_ctrl_mul_J (K : Database V → Matrix D D ℂ) :
     FAllD D V * ctrl K * FAllD D V * J D V =
       J D V * ctrl fun T : Table V => K fun x => some (T x) := by
   rw [J]
@@ -654,7 +605,7 @@ theorem onRegister_plusProj_mul_J (x : X) :
 /-- The range of `J` lies in the no-`plus` subspace. -/
 theorem noPlus_J_apply (χ : EuclideanSpace ℂ (D × Table V)) :
     NoPlus ((J D V).toEuclideanLin χ) := fun x => by
-  rw [← toEuclideanLin_mul_apply', onRegister_plusProj_mul_J, map_zero, LinearMap.zero_apply]
+  rw [← toEuclideanLin_mul_apply_rect, onRegister_plusProj_mul_J, map_zero, LinearMap.zero_apply]
 
 /-- Every vector of the no-`plus` subspace is in the range of `J`. -/
 theorem NoPlus.exists_J_apply_eq {φ : EuclideanSpace ℂ (D × Database V)} (hφ : NoPlus φ) :
@@ -683,7 +634,7 @@ theorem NoPlus.exists_J_apply_eq {φ : EuclideanSpace ℂ (D × Database V)} (h�
       push Not at hne
       choose T hT using fun x => Option.ne_none_iff_exists'.mp (hne x)
       exact hb ⟨T, funext hT⟩
-  rw [J, toEuclideanLin_mul_apply', hS, ← toEuclideanLin_mul_apply, FAllD_mul_self,
+  rw [J, toEuclideanLin_mul_apply_rect, hS, ← toEuclideanLin_mul_apply, FAllD_mul_self,
     Matrix.toLpLin_one, LinearMap.id_apply]
 
 theorem noPlus_iff_exists_J_apply_eq {φ : EuclideanSpace ℂ (D × Database V)} :

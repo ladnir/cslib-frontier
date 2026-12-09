@@ -187,31 +187,6 @@ private theorem commutator_kronecker_one_submatrix [Fintype ι] [Fintype κ] [Fi
     Matrix.mul_one, sub_kronecker_one]
   rfl
 
-private theorem norm_toLp_comp_equiv {ι' κ' : Type} [Fintype ι'] [Fintype κ'] (e : κ' ≃ ι')
-    (u : ι' → ℂ) :
-    ‖(WithLp.toLp 2 (u ∘ e) : EuclideanSpace ℂ κ')‖ =
-      ‖(WithLp.toLp 2 u : EuclideanSpace ℂ ι')‖ := by
-  simp only [EuclideanSpace.norm_eq, Function.comp_apply]
-  congr 1
-  exact e.sum_comp fun i => ‖u i‖ ^ 2
-
-private theorem norm_submatrix_toEuclideanLin {ι' κ' : Type} [Fintype ι'] [DecidableEq ι']
-    [Fintype κ'] [DecidableEq κ'] (A : Matrix ι' ι' ℂ) (e : κ' ≃ ι') (φ : EuclideanSpace ℂ κ') :
-    ‖(A.submatrix e e).toEuclideanLin φ‖ =
-      ‖A.toEuclideanLin (WithLp.toLp 2 (φ.ofLp ∘ e.symm))‖ := by
-  rw [Matrix.toLpLin_apply, submatrix_mulVec_equiv, norm_toLp_comp_equiv, Matrix.toLpLin_apply]
-
-private theorem norm_toLp_comp_symm {ι' κ' : Type} [Fintype ι'] [Fintype κ'] (e : κ' ≃ ι')
-    (φ : EuclideanSpace ℂ κ') :
-    ‖(WithLp.toLp 2 (φ.ofLp ∘ e.symm) : EuclideanSpace ℂ ι')‖ = ‖φ‖ := by
-  rw [← norm_toLp_comp_equiv e]
-  simp [Function.comp_def]
-
-private theorem kronecker_one_mulVec_apply [Fintype κ] [Fintype ρ] [DecidableEq ρ]
-    (A : Matrix κ κ ℂ) (v : κ × ρ → ℂ) (k : κ) (r : ρ) :
-    ((A ⊗ₖ (1 : Matrix ρ ρ ℂ)) *ᵥ v) (k, r) = (A *ᵥ fun k' => v (k', r)) k := by
-  simp [mulVec, dotProduct, Fintype.sum_prod_type, Matrix.one_apply]
-
 /-- The squared norm of `(A ⊗ₖ 1) ψ` is the sum over the second factor of those of `A` on the
 slices of `ψ`. -/
 private theorem norm_sq_kronecker_one_toEuclideanLin [Fintype κ] [DecidableEq κ] [Fintype ρ]
@@ -219,7 +194,7 @@ private theorem norm_sq_kronecker_one_toEuclideanLin [Fintype κ] [DecidableEq �
     ‖(A ⊗ₖ (1 : Matrix ρ ρ ℂ)).toEuclideanLin ψ‖ ^ 2 =
       ∑ r, ‖A.toEuclideanLin (WithLp.toLp 2 fun k => ψ.ofLp (k, r))‖ ^ 2 := by
   simp only [EuclideanSpace.norm_sq_eq, Matrix.toLpLin_apply, Fintype.sum_prod_type,
-    kronecker_one_mulVec_apply]
+    Matrix.kronecker_one_mulVec_apply]
   exact Finset.sum_comm
 
 private theorem norm_sq_eq_sum_slice' [Fintype κ] [Fintype ρ] (ψ : EuclideanSpace ℂ (κ × ρ)) :

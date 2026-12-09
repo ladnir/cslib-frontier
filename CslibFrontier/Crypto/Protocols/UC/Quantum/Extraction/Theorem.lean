@@ -240,9 +240,6 @@ basis states with a wire of `O` at `1`. -/
 def MachineZero (φ : EuclideanSpace ℂ (ClosedDev (WZ ⊕ O) Ref)) : Prop :=
   ∀ z : ClosedDev (WZ ⊕ O) Ref, (∃ o : O, z.1 (Wires.equiv (Sum.inr o)) = true) → φ.ofLp z = 0
 
-private theorem eq_true_of_ne_false {b : Bool} (h : b ≠ false) : b = true := by
-  cases b <;> simp_all
-
 /-- **Zero-extending by a machine's register puts the machine's wires at `0`.** -/
 theorem machineZero_zeroExtVec (ψ : EuclideanSpace ℂ (ClosedDev WZ Ref)) :
     MachineZero (O := O) (zeroExtVec (Wires.card O) ψ) := by
@@ -258,7 +255,7 @@ theorem MachineZero.wiresZero {φ : EuclideanSpace ℂ (ClosedDev (WZ ⊕ O) Ref
   obtain ⟨i, hi⟩ := Function.ne_iff.mp hz
   obtain ⟨o, ho⟩ := hw i
   refine hφ z ⟨o, ?_⟩
-  have h := eq_true_of_ne_false hi
+  have h := Bool.eq_true_of_ne_false hi
   simp only [Function.comp_apply, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
     ho] at h
   exact h
@@ -272,7 +269,7 @@ theorem MachineZero.dbZero {φ : EuclideanSpace ℂ (ClosedDev (WZ ⊕ OracleWir
     (hz : (jointLayout WZ).dbWires z.1 ≠ fun _ _ => false) : φ.ofLp z = 0 := by
   obtain ⟨x, hx⟩ := Function.ne_iff.mp hz
   obtain ⟨i, hi⟩ := Function.ne_iff.mp hx
-  exact hφ z ⟨oracleLayout.db (x, i), eq_true_of_ne_false hi⟩
+  exact hφ z ⟨oracleLayout.db (x, i), Bool.eq_true_of_ne_false hi⟩
 
 omit [Fintype Ref] [DecidableEq Ref] in
 /-- The scratch of the extractable oracle's register at `0`. -/
@@ -280,7 +277,7 @@ theorem MachineZero.scrZero {φ : EuclideanSpace ℂ (ClosedDev (WZ ⊕ OracleWi
     (hφ : MachineZero φ) : (jointLayout (X := X) (n := n) WZ).ScrZero Ref φ := by
   intro z hz
   obtain ⟨i, hi⟩ := Function.ne_iff.mp hz
-  exact hφ z ⟨oracleLayout.scr i, eq_true_of_ne_false hi⟩
+  exact hφ z ⟨oracleLayout.scr i, Bool.eq_true_of_ne_false hi⟩
 
 omit [Fintype Ref] [DecidableEq Ref] in
 /-- The extraction ancilla at `0`. -/
@@ -335,17 +332,6 @@ section DBZero
 variable {V : Type} [Wires V] {X : Type} [Fintype X] [LinearOrder X] {n : ℕ}
   (L : DBLayout V X n) {Ref : Type} [Fintype Ref] [DecidableEq Ref]
 
-/-- The plus projector of a register, extended by `1` on the junk, has no entry into `|⊥⟩` (a
-private copy of the one in `Final.lean`). -/
-private theorem blockEmbed_plusProj_apply_none' (w : Fin (n + 1) → Bool) :
-    blockEmbed (regEmbed n) (plusProj (Fin n → Bool)) 1 w (regEmbed n none) = 0 := by
-  by_cases hw : ∃ o, regEmbed n o = w
-  · obtain ⟨o, rfl⟩ := hw
-    rw [blockEmbed_apply_embed, plusProj, vecMulVec_apply, Pi.star_apply, plus_none, star_zero,
-      mul_zero]
-  · exact blockEmbed_apply_compl_embed (e := regEmbed n) (M := plusProj (Fin n → Bool)) (N := 1)
-      ⟨w, hw⟩ none
-
 /-- **A vector with the database at `0` is compressed** (`compressed_zeroVec`, for any such
 vector). -/
 theorem compressed_of_dbZero {φ : EuclideanSpace ℂ (ClosedDev V Ref)}
@@ -361,7 +347,7 @@ theorem compressed_of_dbZero {φ : EuclideanSpace ℂ (ClosedDev V Ref)}
       rw [regEmbed_none, h0]
     have hb : L.badOp Ref x z z' = 0 := by
       rw [DBLayout.badOp, DBLayout.regOp, DBLayout.dbOp_apply, TableRegister.tableOp_apply, hw,
-        blockEmbed_plusProj_apply_none']
+        blockEmbed_plusProj_apply_none]
       split_ifs <;> rfl
     rw [hb, zero_mul]
   · rw [hdb z' h0, mul_zero]
@@ -388,93 +374,6 @@ theorem colProj_of_dbZero {φ : EuclideanSpace ℂ (ClosedDev V Ref)}
   DBLayout.colProj_apply_eq_zero_of_cSparse_one fun z hz =>
     cSparse_of_dbZero L hdb z (by omega)
 
-/-- The squared norm of a diagonal operator applied to a vector (a private copy of the one in
-`Final.lean`). -/
-private theorem norm_sq_diagonal_apply' {ι : Type} [Fintype ι] [DecidableEq ι] (d : ι → ℂ)
-    (φ : EuclideanSpace ℂ ι) :
-    ‖(diagonal d).toEuclideanLin φ‖ ^ 2 = ∑ i, ‖d i‖ ^ 2 * ‖φ.ofLp i‖ ^ 2 := by
-  simp only [EuclideanSpace.norm_sq_eq, Matrix.toLpLin_apply, mulVec_diagonal,
-    norm_mul, mul_pow]
-
-/-- The pointwise bound of a weighted sum split by a function `f` (a private copy of the one in
-`Final.lean`). -/
-private theorem sum_ite_mul_le' {ι O R : Type} [Fintype ι] [Fintype O] [DecidableEq O]
-    (m : ι → ℝ) (hm : ∀ i, 0 ≤ m i) (f : ι → O) (c : O → ℝ) (col : ι → ℝ) (T : Finset R)
-    (r : R → ι → ℝ) (h : ∀ i, c (f i) ≤ col i + ∑ x ∈ T, r x i) :
-    ∑ ξ, c ξ * ∑ i, (if f i = ξ then (1 : ℝ) else 0) * m i ≤
-      ∑ i, col i * m i + ∑ x ∈ T, ∑ i, r x i * m i := by
-  calc ∑ ξ, c ξ * ∑ i, (if f i = ξ then (1 : ℝ) else 0) * m i = ∑ i, c (f i) * m i := by
-        simp only [Finset.mul_sum]
-        rw [Finset.sum_comm]
-        refine Finset.sum_congr rfl fun i _ => ?_
-        simp only [ite_mul, one_mul, zero_mul, mul_ite, mul_zero, Finset.sum_ite_eq,
-          Finset.mem_univ, ↓reduceIte]
-    _ ≤ ∑ i, (col i + ∑ x ∈ T, r x i) * m i :=
-        Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_right (h i) (hm i)
-    _ = ∑ i, col i * m i + ∑ x ∈ T, ∑ i, r x i * m i := by
-        simp only [add_mul, Finset.sum_mul, Finset.sum_add_distrib]
-        congr 1
-        exact Finset.sum_comm
-
-private theorem norm_sq_ite_one_zero' (p : Prop) [Decidable p] :
-    ‖(if p then (1 : ℂ) else 0)‖ ^ 2 = if p then (1 : ℝ) else 0 := by
-  split_ifs <;> simp
-
-private theorem norm_sq_ite_zero_one' (p : Prop) [Decidable p] :
-    ‖(if p then (0 : ℂ) else 1)‖ ^ 2 = if p then (0 : ℝ) else 1 := by
-  split_ifs <;> simp
-
-/-- The union bound on a basis state (a private copy of the one in `Final.lean`). -/
-private theorem firstHit_miss_le' (t : Fin n → Bool) (T : Finset X) (y : DenseWires X n) :
-    (if ∃ x ∈ T, firstHit (valueHit t) y ≠ some x then (1 : ℝ) else 0) ≤
-      (if HasCollision (fun (_ : X) (v : Fin n → Bool) => v) (dbDec y) then 1 else 0) +
-        ∑ x ∈ T, if regDec (y x) = some t then (0 : ℝ) else 1 := by
-  have hS : 0 ≤ ∑ x ∈ T, if regDec (y x) = some t then (0 : ℝ) else 1 :=
-    Finset.sum_nonneg fun _ _ => by split_ifs <;> norm_num
-  by_cases hm : ∃ x ∈ T, firstHit (valueHit t) y ≠ some x
-  swap
-  · rw [ite_eq_right hm]
-    split_ifs <;> linarith
-  rw [ite_eq_left hm]
-  by_cases hc : HasCollision (fun (_ : X) (v : Fin n → Bool) => v) (dbDec y)
-  · rw [ite_eq_left hc]
-    linarith
-  rw [ite_eq_right hc, zero_add]
-  obtain ⟨x, hxT, hne⟩ := hm
-  by_cases hall : ∀ x' ∈ T, regDec (y x') = some t
-  · exfalso
-    have hx : valueHit t x y := hall x hxT
-    obtain ⟨ξ, hξ⟩ : ∃ ξ, firstHit (valueHit t) y = some ξ := by
-      cases h : firstHit (valueHit t) y with
-      | none => exact absurd hx (firstHit_eq_none_iff.1 h x)
-      | some ξ => exact ⟨ξ, rfl⟩
-    have hξx : ξ ≠ x := fun e => hne (by rw [hξ, e])
-    exact hc ⟨ξ, x, hξx, t, t, (firstHit_eq_some_iff.1 hξ).1, hall x hxT, rfl⟩
-  · push Not at hall
-    obtain ⟨x', hx'T, hx'⟩ := hall
-    calc (1 : ℝ) = if regDec (y x') = some t then 0 else 1 := by rw [ite_eq_right hx']
-      _ ≤ ∑ x ∈ T, if regDec (y x) = some t then (0 : ℝ) else 1 :=
-        Finset.single_le_sum (f := fun x => if regDec (y x) = some t then (0 : ℝ) else 1)
-          (fun _ _ => by split_ifs <;> norm_num) hx'T
-
-/-- The union bound on vectors (a private copy of the one in `Final.lean`). -/
-private theorem sum_firstHitMeas_le' (t : Fin n → Bool) (T : Finset X)
-    (χ : EuclideanSpace ℂ (ClosedDev V Ref)) :
-    ∑ ξ, (if ∃ x ∈ T, ξ ≠ some x then (1 : ℝ) else 0) *
-        ‖(L.firstHitMeas Ref t ξ).toEuclideanLin χ‖ ^ 2 ≤
-      ‖(L.colProj Ref fun (_ : X) (v : Fin n → Bool) => v).toEuclideanLin χ‖ ^ 2 +
-        ∑ x ∈ T, ‖(1 - L.valueIs Ref x t).toEuclideanLin χ‖ ^ 2 := by
-  have hv : ∀ x, 1 - L.valueIs Ref x t =
-      L.diagOp Ref fun y => if regDec (y x) = some t then 0 else 1 := fun x => by
-    rw [DBLayout.valueIs, DBLayout.diagOp, DBLayout.diagOp, ← diagonal_one, diagonal_sub]
-    congr 1
-    funext z
-    split_ifs <;> simp
-  simp only [DBLayout.firstHitMeas_eq_diagOp, hv, DBLayout.colProj, DBLayout.diagOp,
-    norm_sq_diagonal_apply', norm_sq_ite_one_zero', norm_sq_ite_zero_one']
-  exact sum_ite_mul_le' (fun z => ‖χ.ofLp z‖ ^ 2) (fun _ => sq_nonneg _)
-    (fun z => firstHit (valueHit t) (L.dbWires z.1)) _ _ T _ fun z => firstHit_miss_le' t T _
-
 variable {L} {α : Type} {cutOf : α → Option (Fin n → Bool)} {log : α → Finset X}
 
 /-- **DFMS Prop 4.5 (game `G1`) from any vector with the database and the scratch at `0`**: the
@@ -492,7 +391,7 @@ theorem Logged.sum_firstHit_le_of_dbZero {q r : ℕ} {Y : ProbOracleComp (Closed
   have h4 := hY.dbLocal.sum_norm_sq_colProj_le (cSparse_of_dbZero L hdb) (colProj_of_dbZero L hdb)
   rw [Finset.card_empty, Nat.cast_zero, zero_add] at h3
   refine (Finset.sum_le_sum fun h _ => mul_le_mul_of_nonneg_left
-    (sum_firstHitMeas_le' L _ _ _) (History.weight_nonneg Y h)).trans ?_
+    (sum_firstHitMeas_le L _ _ _) (History.weight_nonneg Y h)).trans ?_
   simp only [mul_add, Finset.sum_add_distrib]
   exact (add_le_add h4 h3).trans_eq (by ring)
 

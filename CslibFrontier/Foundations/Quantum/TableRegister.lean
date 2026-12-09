@@ -48,8 +48,9 @@ here once, in the namespace `Cslib.Quantum`.
 
 ## Main results
 
-* `Cslib.Quantum.toEuclideanLin_mul_apply`, `Cslib.Quantum.toEuclideanLin_comm_apply`: a product
-  of matrices, and a pair of commuting matrices, applied to a vector.
+* `Cslib.Quantum.toEuclideanLin_mul_apply`, `Cslib.Quantum.toEuclideanLin_mul_apply_rect`,
+  `Cslib.Quantum.toEuclideanLin_comm_apply`: a product of matrices, square or rectangular, and a
+  pair of commuting matrices, applied to a vector.
 * `Cslib.Quantum.TableRegister.onDevice_eq_ctrl`: an operator on the device is controlled by the
   table in the trivial way (Mathlib's `Matrix.kronecker_one`).
 * `Cslib.Quantum.TableRegister.onRegister_mulVec`: `(onRegister x M φ)(d, T) =
@@ -79,6 +80,13 @@ theorem toEuclideanLin_mul_apply (A B : Matrix ι ι ℂ) (φ : EuclideanSpace �
     (A * B).toEuclideanLin φ = A.toEuclideanLin (B.toEuclideanLin φ) := by
   rw [Matrix.toLpLin_mul_same, LinearMap.comp_apply]
 
+/-- A product of rectangular matrices acts on a vector factor by factor: the form of
+`toEuclideanLin_mul_apply` for matrices that need not be square. -/
+theorem toEuclideanLin_mul_apply_rect {m n o : Type*} [Fintype n] [Fintype o] [DecidableEq n]
+    [DecidableEq o] (A : Matrix m n ℂ) (B : Matrix n o ℂ) (φ : EuclideanSpace ℂ o) :
+    (A * B).toEuclideanLin φ = A.toEuclideanLin (B.toEuclideanLin φ) := by
+  rw [Matrix.toLpLin_mul_same, LinearMap.comp_apply]
+
 /-- Commuting matrices can be applied to a vector in either order. -/
 theorem toEuclideanLin_comm_apply {A B : Matrix ι ι ℂ} (h : Commute A B)
     (φ : EuclideanSpace ℂ ι) :
@@ -96,13 +104,6 @@ variable {X : Type*} {W : X → Type*} {D : Type*}
 
 /-- The **tables**: one basis state `T x` of the register `W x` for every address `x`. -/
 abbrev Table (W : X → Type*) : Type _ := (x : X) → W x
-
-/-- Two matrices with the same action on every vector are equal. -/
-private theorem ext_mulVec {ι : Type*} [Fintype ι] {A B : Matrix ι ι ℂ}
-    (h : ∀ φ : ι → ℂ, A *ᵥ φ = B *ᵥ φ) : A = B := by
-  classical
-  exact Matrix.toLin'.injective
-    (LinearMap.ext fun φ => by simpa only [Matrix.toLin'_apply] using h φ)
 
 /-! ### Operators on one register -/
 
@@ -152,6 +153,13 @@ theorem tableOp_add (x : X) (M N : Matrix (W x) (W x) ℂ) :
   simp only [tableOp_apply, Matrix.add_apply]
   split_ifs <;> simp
 
+/-- An operator on one register is additive in its matrix: the difference. -/
+theorem tableOp_sub (x : X) (M N : Matrix (W x) (W x) ℂ) :
+    tableOp x (M - N) = tableOp x M - tableOp x N := by
+  ext T T'
+  simp only [tableOp_apply, Matrix.sub_apply]
+  split_ifs <;> simp
+
 theorem tableOp_smul (x : X) (c : ℂ) (M : Matrix (W x) (W x) ℂ) :
     tableOp x (c • M) = c • tableOp x M := by
   ext T T'
@@ -182,7 +190,7 @@ theorem tableOp_mulVec (x : X) (M : Matrix (W x) (W x) ℂ) (φ : Table W → �
 
 theorem tableOp_mul (x : X) (M N : Matrix (W x) (W x) ℂ) :
     tableOp x M * tableOp x N = tableOp x (M * N) := by
-  refine ext_mulVec fun φ => funext fun T => ?_
+  refine Matrix.ext_iff_mulVec.mpr fun φ => funext fun T => ?_
   rw [← mulVec_mulVec, tableOp_mulVec, tableOp_mulVec]
   simp only [tableOp_mulVec, update_self, update_idem, Matrix.mul_apply, Finset.mul_sum,
     Finset.sum_mul]
@@ -192,7 +200,7 @@ theorem tableOp_mul (x : X) (M N : Matrix (W x) (W x) ℂ) :
 /-- **Operators on different registers commute.** -/
 theorem tableOp_commute {x y : X} (hxy : x ≠ y) (M : Matrix (W x) (W x) ℂ)
     (N : Matrix (W y) (W y) ℂ) : Commute (tableOp x M) (tableOp y N) := by
-  refine ext_mulVec fun φ => funext fun T => ?_
+  refine Matrix.ext_iff_mulVec.mpr fun φ => funext fun T => ?_
   rw [← mulVec_mulVec, ← mulVec_mulVec, tableOp_mulVec, tableOp_mulVec]
   simp only [tableOp_mulVec, update_of_ne hxy.symm, update_of_ne hxy, Finset.mul_sum]
   rw [Finset.sum_comm]
@@ -433,7 +441,7 @@ theorem onRegister_commute_onDevice (x : X) (M : Matrix (W x) (W x) ℂ) (G : Ma
 theorem ctrl_commute_onRegister {K : Table W → Matrix D D ℂ} (y : X)
     (hK : ∀ T T' : Table W, (∀ z, z ≠ y → T z = T' z) → K T = K T')
     (M : Matrix (W y) (W y) ℂ) : Commute (ctrl K) (onRegister y M) := by
-  refine ext_mulVec fun φ => funext fun ⟨d, T⟩ => ?_
+  refine Matrix.ext_iff_mulVec.mpr fun φ => funext fun ⟨d, T⟩ => ?_
   rw [← mulVec_mulVec, ← mulVec_mulVec, ctrl_mulVec, onRegister_mulVec]
   simp only [onRegister_mulVec, ctrl_mulVec, Finset.mul_sum]
   rw [Finset.sum_comm]

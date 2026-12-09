@@ -7707,7 +7707,9 @@ public import CslibFrontier.Computability.QueryComplexity.Quantum.ValueQueryUpda
 public import CslibFrontier.Computability.QueryComplexity.Quantum.XorOracle
 public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.Collision
 public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.Commutator
+public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.Compressed
 public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.Database
+public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.DenseLayout
 public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.Register
 public import CslibFrontier.Computability.QueryComplexity.Quantum.PurifiedOracle.Basic
 public import CslibFrontier.Computability.QueryComplexity.Quantum.PurifiedOracle.LocalQuery
@@ -8299,6 +8301,12 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.QueryCoupling
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.ClosedRun
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.FreshPair.Programs
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.FreshPair.TableOracle
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.ExtractableOracle
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Extraction.Bridge
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Extraction.Final
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Extraction.Layout
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Extraction.Swap
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Extraction.Theorem
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.SampleSwap
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Truncation
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime

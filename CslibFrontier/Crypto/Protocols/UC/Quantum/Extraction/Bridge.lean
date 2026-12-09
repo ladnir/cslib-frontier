@@ -113,7 +113,7 @@ theorem embedVecLin_apply {A B : Type} [Fintype A] [DecidableEq B] (e : A ↪ B)
   rfl
 
 /-- Extending a product state `ψ ⊗ |b₀⟩` by zero is extending `ψ` along `a ↦ e (a, b₀)`. -/
-private theorem embedVec_prodState_single {A B C : Type} [Fintype A] [Fintype B] [DecidableEq B]
+theorem embedVec_prodState_single {A B C : Type} [Fintype A] [Fintype B] [DecidableEq B]
     [DecidableEq C] (e : A × B ↪ C) (b₀ : B) (e₀ : A ↪ C) (he₀ : ∀ a, e₀ a = e (a, b₀))
     (ψ : EuclideanSpace ℂ A) :
     embedVec e (prodState ψ (EuclideanSpace.single b₀ 1)) = embedVec e₀ ψ := by
@@ -140,7 +140,7 @@ variable {X : Type} [Fintype X] [DecidableEq X] {Vx : X → Type} [∀ x, Fintyp
   [∀ x, DecidableEq (Vx x)] {D : Type} [Fintype D] [DecidableEq D]
 
 /-- The entries of `F^{⊗X} · ctrl K · F^{⊗X}` next to a device. -/
-private theorem FAllD_mul_ctrl_mul_FAllD_apply (K : Database Vx → Matrix D D ℂ) (d d' : D)
+theorem FAllD_mul_ctrl_mul_FAllD_apply (K : Database Vx → Matrix D D ℂ) (d d' : D)
     (b b' : Database Vx) :
     (FAllD D Vx * ctrl K * FAllD D Vx) (d, b) (d', b') =
       ∑ b₁, FAll Vx b b₁ * K b₁ d d' * FAll Vx b₁ b' := by
@@ -168,7 +168,7 @@ private theorem FAllD_mul_ctrl_mul_FAllD_apply (K : Database Vx → Matrix D D �
 end Database
 
 /-- The entries of `(|s₀⟩⟨v| ⊗ 1) M`. -/
-private theorem single_kronecker_one_mul_apply {S B : Type} [Fintype S] [DecidableEq S] [Fintype B]
+theorem single_kronecker_one_mul_apply {S B : Type} [Fintype S] [DecidableEq S] [Fintype B]
     [DecidableEq B] (s₀ v : S) (M : Matrix (S × B) (S × B) ℂ) (s : S) (y : B) (q : S × B) :
     ((Matrix.single s₀ v (1 : ℂ) ⊗ₖ (1 : Matrix B B ℂ)) * M) (s, y) q =
       if s₀ = s then M (v, y) q else 0 := by
@@ -223,7 +223,7 @@ theorem dbAnswer_some (addr : (Fin a → Bool) → Option X) (T : Table fun _ : 
   unfold dbAnswer tableAnswer
   cases addr s <;> rfl
 
-private theorem eq_xorMap_iff (f : (Fin a → Bool) → Fin n → Bool) (y z : Fin (a + n) → Bool) :
+theorem eq_xorMap_iff (f : (Fin a → Bool) → Fin n → Bool) (y z : Fin (a + n) → Bool) :
     y = xorMap f z ↔ xorInput y = xorInput z ∧ xorOutput y = xorOutput z + f (xorInput z) := by
   constructor
   · rintro rfl

@@ -7718,6 +7718,8 @@ public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOrac
 public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.Database
 public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.DenseLayout
 public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.Register
+public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.TypedLayout
+public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.TypedSparse
 public import CslibFrontier.Computability.QueryComplexity.Quantum.PurifiedOracle.Basic
 public import CslibFrontier.Computability.QueryComplexity.Quantum.PurifiedOracle.LocalQuery
 public import CslibFrontier.Computability.QueryComplexity.Quantum.PurifiedOracle.Occupation
@@ -8315,6 +8317,12 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.Extraction.Final
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Extraction.Layout
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Extraction.Swap
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Extraction.Theorem
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.RoutedOracle.Basic
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.RoutedOracle.Bridge
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.RoutedOracle.Read
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.RoutedOracle.Run
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.RoutedOracle.Sparse
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.RoutedOracle.Theorem
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.SampleSwap
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Truncation
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime

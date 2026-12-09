@@ -724,7 +724,7 @@ private theorem conjTranspose_controlled {κ ι : Type*} [DecidableEq κ] (A : �
     simp
   · simp [h, Ne.symm h]
 
-private theorem controlled_mem_unitaryGroup {κ ι : Type*} [Fintype κ] [DecidableEq κ] [Fintype ι]
+theorem controlled_mem_unitaryGroup {κ ι : Type*} [Fintype κ] [DecidableEq κ] [Fintype ι]
     [DecidableEq ι] {A : κ → Matrix ι ι ℂ} (h : ∀ k, A k ∈ unitaryGroup ι ℂ) :
     controlled A ∈ unitaryGroup (κ × ι) ℂ := by
   have h1 : (fun k => A k * (A k)ᴴ) = fun _ => (1 : Matrix ι ι ℂ) :=
@@ -732,7 +732,7 @@ private theorem controlled_mem_unitaryGroup {κ ι : Type*} [Fintype κ] [Decida
   rw [mem_unitaryGroup_iff, star_eq_conjTranspose, conjTranspose_controlled,
     controlled_mul_controlled, h1, ← one_kronecker_eq_controlled, one_kronecker_one]
 
-private theorem compressedQuery_mem_unitaryGroup {V : Type*} [Fintype V] [DecidableEq V]
+theorem compressedQuery_mem_unitaryGroup {V : Type*} [Fintype V] [DecidableEq V]
     [Nonempty V] {Dev : Type*} [Fintype Dev] [DecidableEq Dev] {C : Option V → Matrix Dev Dev ℂ}
     (hC : ∀ o, C o ∈ unitaryGroup Dev ℂ) :
     compressedQuery V C ∈ unitaryGroup (Dev × Option V) ℂ := by
@@ -743,7 +743,7 @@ private theorem compressedQuery_mem_unitaryGroup {V : Type*} [Fintype V] [Decida
     exact submatrix_equiv_mem_unitary.mpr (controlled_mem_unitaryGroup hC)
   exact mul_mem (mul_mem hF hV) hF
 
-private theorem query_mem_unitaryGroup {X : Type*} [Fintype X] [DecidableEq X] {V : X → Type*}
+theorem query_mem_unitaryGroup {X : Type*} [Fintype X] [DecidableEq X] {V : X → Type*}
     [∀ x, Fintype (V x)] [∀ x, DecidableEq (V x)] [∀ x, Nonempty (V x)] {Dev : Type*}
     [Fintype Dev] [DecidableEq Dev] {Ctrl : Type*} [Fintype Ctrl] [DecidableEq Ctrl]
     (addr : Ctrl → Option X) {C : (c : Ctrl) → (x : X) → Option (V x) → Matrix Dev Dev ℂ}

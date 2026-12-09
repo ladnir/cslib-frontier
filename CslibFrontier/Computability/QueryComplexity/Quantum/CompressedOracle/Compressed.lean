@@ -245,7 +245,7 @@ private theorem prodOp_mul_tableOp_mul_prodOp (A : (x : X) → Matrix (W x) (W x
 variable {D : Type*} [Fintype D] [DecidableEq D]
 
 omit [∀ x, Fintype (W x)] [Fintype D] in
-private theorem onRegister_diagonal (x : X) (f : W x → ℂ) :
+theorem onRegister_diagonal (x : X) (f : W x → ℂ) :
     onRegister (D := D) x (diagonal f) = ctrl fun T => f (T x) • (1 : Matrix D D ℂ) := by
   ext ⟨d, T⟩ ⟨d', T'⟩
   simp only [onRegister, kronecker_apply, tableOp_apply, ctrl_apply, diagonal_apply,

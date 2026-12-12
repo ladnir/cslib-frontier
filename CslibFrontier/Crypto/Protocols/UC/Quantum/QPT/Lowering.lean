@@ -33,6 +33,11 @@ lowers the program by `ProbOracleComp.simulate`, one typed call at a time.
   therefore carries the side condition that every unitary is `Elementary`
   (`IsElementaryReq`), as `ProbOracleComp.runWith_lowerWith` carries `hfit`. Any elementary gate
   is denoted at every list of distinct positions (`Elementary.exists_codeDenotes`).
+* **Gate codes.** The code of a unitary at given positions is explicit in the positions: one
+  reference code per gate, chosen once at the positions `0, …, k - 1` (`refGateCode`), with its
+  wires moved to the positions (`gateCodeAt`, by `remapCode`). The choice depends on the gate only,
+  so for a fixed gate the code is computed from the positions in polynomial time
+  (`computable_gateCodeAt`, in `Closed.lean`).
 * **Measurements.** A `k`-wire measurement is lowered to `k` single-wire measure requests, in the
   order of its wires (`measureBits`).
 * **Port calls.** A port call sends the classical query word and the list of the lent wires'
@@ -42,6 +47,7 @@ lowers the program by `ProbOracleComp.simulate`, one typed call at a time.
 ## Main definitions
 
 * `Elementary`, `CodeDenotes`: elementary gates, and a code denoting a gate at given positions.
+* `refGateCode`, `gateCodeAt`: the code of a gate, at reference and at given positions.
 * `measureBits`, `lowerOp`: one device operation as device words.
 * `qLowerQuery`, `qLowerWith`: the lowering of a typed quantum program.
 * `IsElementaryReq`: the side condition of the semantic bridge.
@@ -52,6 +58,8 @@ lowers the program by `ProbOracleComp.simulate`, one typed call at a time.
   `qLowerWith_ite`, `support_qLowerWith_subset`: as `ProbOracleComp.lowerWith_*`.
 * `Elementary.exists_codeDenotes`, `CodeDenotes.exists_toPlacedGate?`: elementary gates at any
   distinct positions, decoded on any register containing them.
+* `codeDenotes_gateCodeAt`, `lowerOp_unitary`: an elementary unitary is lowered to the gate request
+  of `gateCodeAt` at its wires' positions.
 -/
 
 @[expose] public section
@@ -262,6 +270,59 @@ theorem Elementary.exists_codeDenotes {k : ℕ} {U : Gate k} (hU : Elementary U)
   refine ⟨remapCode φ c, _, g', hg', he'.trans ?_⟩
   exact sigma_eq_of_fin _ hφ
 
+/-- **A gate denoted by some code is elementary.** -/
+theorem CodeDenotes.elementary {k : ℕ} {c : PhaseGateCode} {wires : Fin k → ℕ} {U : Gate k}
+    (h : CodeDenotes c wires U) : Elementary U := by
+  obtain ⟨N, g, hg, he⟩ := h
+  exact ⟨N, c, g, hg,
+    congrArg (fun x : Σ a, Gate a × (Fin a → ℕ) => (⟨x.1, x.2.1⟩ : Σ k, Gate k)) he⟩
+
+/-- The reference code of a gate: a code denoting it at the positions `0, …, k - 1`, chosen once
+per gate, when one exists. -/
+noncomputable def refGateCode {k : ℕ} (U : Gate k) : PhaseGateCode :=
+  open Classical in
+  if h : ∃ c : PhaseGateCode, CodeDenotes c (fun i => (i : ℕ)) U then Classical.choose h
+  else (false, false, 0, [])
+
+/-- The reference code of an elementary gate denotes it at the positions `0, …, k - 1`. -/
+theorem codeDenotes_refGateCode {k : ℕ} {U : Gate k} (hU : Elementary U) :
+    CodeDenotes (refGateCode U) (fun i => (i : ℕ)) U := by
+  classical
+  have h : ∃ c : PhaseGateCode, CodeDenotes c (fun i => (i : ℕ)) U :=
+    hU.exists_codeDenotes Fin.valEmbedding
+  unfold refGateCode
+  rw [dite_eq_left h]
+  exact Classical.choose_spec h
+
+/-- The gate code of `U` at the positions `p`: the reference code of `U` with its wire `i` moved to
+`p i` (`remapCode`; positions outside `Fin k` go to `0` and do not occur). The choice depends on
+`U` only; the positions enter through `remapCode`, so the code is an explicit function of `p`. -/
+noncomputable def gateCodeAt {k : ℕ} (U : Gate k) (p : Fin k → ℕ) : PhaseGateCode :=
+  remapCode (fun n => if h : n < k then p ⟨n, h⟩ else 0) (refGateCode U)
+
+/-- **The code of an elementary gate at distinct positions denotes it there.** -/
+theorem codeDenotes_gateCodeAt {k : ℕ} {U : Gate k} (hU : Elementary U) (p : Fin k ↪ ℕ) :
+    CodeDenotes (gateCodeAt U p) p U := by
+  obtain ⟨N, g, hg, he⟩ := codeDenotes_refGateCode hU
+  obtain ⟨a, G, W⟩ := g
+  obtain ⟨rfl, hGW⟩ := Sigma.mk.inj_iff.mp he
+  obtain ⟨rfl, hW⟩ := Prod.mk.inj (eq_of_heq hGW)
+  let φ : ℕ → ℕ := fun n => if h : n < a then p ⟨n, h⟩ else 0
+  have hφ : ∀ i, φ (W i : ℕ) = p i := by
+    intro i
+    have hi : (W i : ℕ) = i := congrFun hW i
+    simp only [φ, hi, i.isLt, dite_true]
+  obtain ⟨g', hg', he'⟩ := toPlacedGate?_remapCode (m₁ := (Finset.univ.sup fun i => p i) + 1)
+    hg φ (fun i j hij => p.injective (by
+      have h' : φ (W i) = φ (W j) := hij
+      rwa [hφ, hφ] at h'))
+    (fun i => by
+      change φ (W i) < _
+      rw [hφ]
+      exact Nat.lt_succ_of_le (Finset.le_sup (f := fun i => p i) (Finset.mem_univ i)))
+  refine ⟨_, g', hg', he'.trans ?_⟩
+  exact congrArg (fun r => (⟨a, (G, r)⟩ : Σ a, Gate a × (Fin a → ℕ))) (funext hφ)
+
 /-! ### One device operation as device words -/
 
 /-- Measure the wires at the positions `p 0, …, p (k - 1)`, one single-wire request each, in
@@ -274,21 +335,17 @@ def measureBits {Ch : Type} : (k : ℕ) → (Fin k → ℕ) →
     let rest ← measureBits k (fun i => p i.succ)
     pure (Fin.cons b rest : Fin (k + 1) → Bool)
 
-/-- The gate code chosen for a unitary at the positions of its wires, when one denotes it. -/
+/-- The gate code of a unitary at the positions of its wires: `gateCodeAt`. -/
 noncomputable def lowerCode {V : Type} (pos : WirePos V) {k : ℕ} (w : Fin k ↪ V) (U : Gate k) :
     PhaseGateCode :=
-  open Classical in
-  if h : ∃ c : PhaseGateCode, CodeDenotes c (fun i => pos (w i)) U then Classical.choose h
-  else (false, false, 0, [])
+  gateCodeAt U (fun i => pos (w i))
 
-/-- The chosen code denotes the gate, when some code does. -/
+/-- The code denotes the gate, when some code does. -/
 theorem codeDenotes_lowerCode {V : Type} (pos : WirePos V) {k : ℕ} (w : Fin k ↪ V) {U : Gate k}
     (h : ∃ c : PhaseGateCode, CodeDenotes c (fun i => pos (w i)) U) :
     CodeDenotes (lowerCode pos w U) (fun i => pos (w i)) U := by
-  classical
-  unfold lowerCode
-  rw [dite_eq_left h]
-  exact Classical.choose_spec h
+  obtain ⟨c, hc⟩ := h
+  exact codeDenotes_gateCodeAt hc.elementary (w.trans pos)
 
 /-- One device operation of the register placed at `pos`, as device words: a unitary is one gate
 request when a code denotes it at its wires' positions (and no request otherwise); a `k`-wire
@@ -301,6 +358,16 @@ noncomputable def lowerOp {V Ch : Type} (pos : WirePos V) :
         DeviceProgram.gate (Operation := Ch) (lowerCode pos w U)
       else pure ()
   | ⟨k, w, .measure⟩ => measureBits k (fun i => pos (w i))
+
+/-- **An elementary unitary is lowered to one gate request**, carrying `gateCodeAt` at the positions
+of its wires. -/
+theorem lowerOp_unitary {V Ch : Type} (pos : WirePos V) {k : ℕ} (w : Fin k ↪ V) {U : Gate k}
+    (hU : Elementary U) :
+    lowerOp (Ch := Ch) pos ⟨k, w, .unitary U⟩ =
+      DeviceProgram.gate (Operation := Ch) (gateCodeAt U (fun i => pos (w i))) := by
+  have hex : ∃ c : PhaseGateCode, CodeDenotes c (fun i => pos (w i)) U :=
+    hU.exists_codeDenotes (w.trans pos)
+  simp only [lowerOp, hex, ↓reduceIte, lowerCode]
 
 /-! ### The lowering -/
 

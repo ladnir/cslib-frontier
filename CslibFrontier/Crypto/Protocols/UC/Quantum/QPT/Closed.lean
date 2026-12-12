@@ -12,6 +12,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 
 /-!
 # The closed device bridge for lowered quantum programs
@@ -46,9 +47,12 @@ parallel of `hfit`).
 * `measure_bind_measure`: two readouts in sequence are one joint readout.
 * `runWith_closedHandler_zeroExtend`: idle wires in `|0⟩` stay idle.
 * `runWith_qLowerWith_closed_state`, `runWith_qLowerWith_closed`: the closed device bridge.
+* `computableInPolyTime_gateCodeAt`, `computable_gateCodeAt`: for a fixed gate, its code at
+  positions computed in unary polynomial time is computed in polynomial time.
 * `isOraclePPTOn_lowerOp_unitary`, `isOraclePPTOn_lowerOp_measure`,
   `isOraclePPTOn_qLowerWith_unitary`, `isOraclePPTOn_qLowerWith_measure`: lowering one elementary
-  unitary, and one measurement, is strict oracle PPT in the encoded positions.
+  unitary, and one measurement, is strict oracle PPT when the positions of its wires are computed in
+  unary polynomial time.
 -/
 
 @[expose] public section
@@ -694,22 +698,53 @@ end Bridge
 
 section Certificates
 
+/-- Library infrastructure (no cited result): for a fixed gate `U`, its code at positions computed
+in unary polynomial time is computed in polynomial time. The reference code of `U` is a constant;
+only its wires move, each to one of the positions. -/
+theorem computableInPolyTime_gateCodeAt {α : Type} {input : α ↪ List Bool} {k : ℕ} (U : Gate k)
+    {p : α → Fin k → ℕ} (hp : ∀ i, ComputableInPolyTime (fun a => p a i) input encUnary) :
+    ComputableInPolyTime (fun a => gateCodeAt U (p a)) input encPhaseGateCode := by
+  have hφ : ∀ n, ComputableInPolyTime (fun a => if h : n < k then p a ⟨n, h⟩ else 0) input
+      encUnary := by
+    intro n
+    by_cases h : n < k
+    · simpa only [h, dite_true] using hp ⟨n, h⟩
+    · simpa only [h, dite_false] using
+        ComputableInPolyTime.const (encIn := input) (encOut := encUnary) 0
+  have hl : ∀ l : List ℕ, ComputableInPolyTime
+      (fun a => l.map fun n => if h : n < k then p a ⟨n, h⟩ else 0) input (encList encUnary) := by
+    intro l
+    induction l with
+    | nil => exact ComputableInPolyTime.const []
+    | cons n l ih => exact (ComputableInPolyTime.cons encUnary).comp ((hφ n).prod ih)
+  unfold gateCodeAt
+  generalize refGateCode U = c
+  obtain ⟨b, h, t, cs⟩ := c
+  exact (ComputableInPolyTime.const b).prod
+    ((ComputableInPolyTime.const h).prod ((hφ t).prod (hl cs)))
+
+/-- Library infrastructure (no cited result): for a fixed gate `U`, the encoded code of `U` at
+positions computed in unary polynomial time is computed in polynomial time, as a bit string. This
+is the form of the gate payload of a device request. -/
+theorem computable_gateCodeAt {α : Type} {input : α ↪ List Bool} {k : ℕ} (U : Gate k)
+    {p : α → Fin k → ℕ} (hp : ∀ i, ComputableInPolyTime (fun a => p a i) input encUnary) :
+    ComputableInPolyTime (fun a => encPhaseGateCode (gateCodeAt U (p a))) input encBits :=
+  ComputableInPolyTime.of_enc_eq (computableInPolyTime_gateCodeAt U hp) fun _ => rfl
+
 variable {V Ch : Type} [DecidableEq Ch] [Finite Ch]
 
 /-- Library infrastructure (no cited result): lowering one elementary unitary, on the register
-placed at the computed positions `pos a`, is uniform strict oracle PPT when its gate code is
-computed in polynomial time. It is one gate request; the empty acknowledgement is never read. -/
+placed at the computed positions `pos a`, is uniform strict oracle PPT when the position of each of
+its wires is computed in unary polynomial time. It is one gate request (`lowerOp_unitary`), whose
+code is computed by `computable_gateCodeAt`; the empty acknowledgement is never read. -/
 theorem isOraclePPTOn_lowerOp_unitary {α : Type} {input : α ↪ List Bool}
     {pos : α → WirePos V} {k : ℕ} (w : Fin k ↪ V) {U : Gate k} (hU : Elementary U)
-    (hcode : ComputableInPolyTime (fun a => encPhaseGateCode (lowerCode (pos a) w U)) input
-      encBits) :
+    (hpos : ∀ i, ComputableInPolyTime (fun a => pos a (w i)) input encUnary) :
     IsOraclePPTOn input encUnit (fun a =>
       lowerOp (Ch := Ch) (pos a) ⟨k, w, .unitary U⟩) := by
   refine IsOraclePPTOn.of_eq ((IsOraclePPTOn.query_take (Operation := DeviceOperation ⊕ Ch)
-    (.inl .gate) hcode (.const 0)).map (.const ())) fun a => ?_
-  have hex : ∃ c : PhaseGateCode, CodeDenotes c (fun i => pos a (w i)) U :=
-    hU.exists_codeDenotes (w.trans (pos a))
-  simp only [lowerOp, hex, ↓reduceIte]
+    (.inl .gate) (computable_gateCodeAt U hpos) (.const 0)).map (.const ())) fun a => ?_
+  rw [lowerOp_unitary (pos a) w hU]
   rfl
 
 /-- Library infrastructure (no cited result): `k` single-wire measure requests at positions
@@ -754,18 +789,17 @@ theorem isOraclePPTOn_lowerOp_measure {α : Type} {input : α ↪ List Bool}
 
 
 /-- Library infrastructure (no cited result): one lowered call of an elementary unitary, on the
-register placed at the computed positions `pos a`, is uniform strict oracle PPT when its gate code
-is computed in polynomial time. The parallel of `WordInterface.isOraclePPTOn_lowerWith_query` for
-a device unitary. -/
+register placed at the computed positions `pos a`, is uniform strict oracle PPT when the position
+of each of its wires is computed in unary polynomial time. The parallel of
+`WordInterface.isOraclePPTOn_lowerWith_query` for a device unitary. -/
 theorem isOraclePPTOn_qLowerWith_unitary {ιI α : Type} {LI I : ιI → Type} (iI : WordInterface I)
     {lendCard : ιI → ℕ} (lend : ∀ i, LI i ≃ Fin (lendCard i)) (limit : ℕ)
     {input : α ↪ List Bool} {pos : α → WirePos V} {k : ℕ} (w : Fin k ↪ V) {U : Gate k}
     (hU : Elementary U)
-    (hcode : ComputableInPolyTime (fun a => encPhaseGateCode (lowerCode (pos a) w U)) input
-      encBits) :
+    (hpos : ∀ i, ComputableInPolyTime (fun a => pos a (w i)) input encUnary) :
     IsOraclePPTOn input encUnit (fun a => qLowerWith iI lend (pos a) limit
       (ProbOracleComp.query (spec := QPorts V LI I) (.inl ⟨k, w, .unitary U⟩))) :=
-  IsOraclePPTOn.of_eq (isOraclePPTOn_lowerOp_unitary (Ch := iI.Channel) w hU hcode) fun _ =>
+  IsOraclePPTOn.of_eq (isOraclePPTOn_lowerOp_unitary (Ch := iI.Channel) w hU hpos) fun _ =>
     (ProbOracleComp.simulate_query _ _).symm
 
 /-- Library infrastructure (no cited result): one lowered call of a `k`-wire measurement, on the

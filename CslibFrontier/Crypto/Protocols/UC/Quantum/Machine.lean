@@ -720,7 +720,7 @@ private theorem bitsEquiv_apply {c c' : ℕ} (p : Fin c ≃ Fin c') {Ref : Type}
 /-- A state of the register `V` as a state of the register `V'`, along `f : V ≃ V'`: the wire at
 position `Wires.equiv v` moves to position `Wires.equiv (f v)`. The reference and the service state
 are unchanged. -/
-private noncomputable def relabelState {V V' : Type} [Wires V] [Wires V'] (f : V ≃ V') {Ref : Type}
+noncomputable def relabelState {V V' : Type} [Wires V] [Wires V'] (f : V ≃ V') {Ref : Type}
     [Fintype Ref] (s : DeviceState (Wires.card V) Ref σ) : DeviceState (Wires.card V') Ref σ where
   density := s.density.submatrix (bitsEquiv (posEquiv f) Ref) (bitsEquiv (posEquiv f) Ref)
   isDensityMatrix :=

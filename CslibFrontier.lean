@@ -985,6 +985,7 @@ public import CslibFrontier.Computability.MCSP.FormulaMagnification.AverageCase
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.BucketConc
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Unified
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Substitution
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.MachineEquivalence
 public import CslibFrontier.Languages.Electrical.MirrorSymmetry.Basic
 public import CslibFrontier.Foundations.BooleanAnalysis.CondorcetLimits
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser.Normal
@@ -2918,6 +2919,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.ScheduledFineP
 public import CslibFrontier.Probability.MarkovChain.Basic
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.UniformSize
 public import CslibFrontier.Computability.Automata.DPDA.ToPDA
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Parallel
 public import CslibFrontier.Computability.Circuit.Boolean.FpFourierSwitching.GenAndL1
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixTransform
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Endpoint
@@ -8816,6 +8818,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Basi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Native
 public import CslibFrontier.DataStructure.WordRAM.FourRussians.ResizableReloc
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Wrappers
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SC.Main
 public import CslibFrontier.Foundations.Algebra.BigOperators.Selection
 public import CslibFrontier.Probability.IID.Marked
@@ -15146,6 +15149,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.NativeEvaluation
 public import CslibFrontier.Crypto.Protocols.PIR.CommunicationBounds.TwoServerAlgebra
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.StreamFold
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.CorruptCommitter
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Execution
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SubLogLogSpace
 public import CslibFrontier.Computability.Circuit.Monotone.Unbounded
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SeedConc

@@ -5910,6 +5910,7 @@ public import CslibFrontier.Computability.Languages.ProperGrammar
 public import CslibFrontier.Probability.OptimalStopping.MultiProphet
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.EpochPIR.Core
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Santhanam
+public import CslibFrontier.Computability.Circuit.Quantum.CleanXor
 public import CslibFrontier.Computability.BranchingProgram.Labelled
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Prefix
 public import CslibFrontier.Foundations.AlgebraicGeometry.RealDefinableFacts
@@ -10349,6 +10350,7 @@ public import CslibFrontier.Computability.WordRAM.FourRussians.Expand
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Blocks
 public import CslibFrontier.Languages.CombinatoryLogic.SKBasis
 public import CslibFrontier.Computability.Distributed.SharedMemory.Hierarchy.Core
+public import CslibFrontier.Computability.Circuit.Quantum.CleanXor.Uniform
 public import CslibFrontier.Computability.Complexity.Classes.Time.ZeroError
 public import CslibFrontier.Crypto.Computational.SIS.ModuleEncryption.Sampling.Native
 public import CslibFrontier.Computability.Interactive.GKR.Uniform

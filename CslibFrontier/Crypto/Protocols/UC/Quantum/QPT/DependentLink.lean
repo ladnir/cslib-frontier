@@ -41,9 +41,14 @@ variable {n : ℕ} {O : ℕ → Type} {ιI ιS : ℕ → Type}
   [∀ κ, Wires (O κ)] {Z : DepQEnvironmentOn L S}
 
 /-- A caller-relative reply cap allows the one uniform word interpreter
-to simulate the pointwise native link. -/
-private theorem DepQEnvironmentOn.IsQPT.isOraclePPTOn_qLowerWith_link_of_reachable
-    (hZ : Z.IsQPT iS lendS) (hM : QMachine.IsDepQPTFamily M iI iS lendI lendS)
+to simulate the pointwise native link. The layout is explicit so that callers can
+track an arbitrary initial state through the same interleaving. -/
+theorem DepQEnvironmentOn.isOraclePPTOn_qLowerWith_link_of_reachable
+    (ownZ : ∀ κ, WirePos (Z.Reg κ))
+    (hprog : IsOraclePPTOn (Operation := DeviceOperation ⊕ iS.Channel) encEnvParam encBool
+      (fun e : EnvParam => qLowerWith (iS.atParam e.secParam) (lendS e.secParam)
+        (ownZ e.secParam) e.replyBound (Z e.secParam e.aux)))
+    (cert : DepQPTCertificate M iI iS lendI lendS)
     (C : Finset (Fin n)) (cap : EnvParam → ℕ)
     (hcap : ComputableInPolyTime cap encEnvParam encUnary)
     (hreach : ∀ (e : EnvParam) (pos : WirePos (Z.Reg e.secParam ⊕ O e.secParam)) (State : Type)
@@ -52,14 +57,10 @@ private theorem DepQEnvironmentOn.IsQPT.isOraclePPTOn_qLowerWith_link_of_reachab
       QRepliesFitOn (M e.secParam C) (iI.atParam e.secParam) (iS.atParam e.secParam)
         (lendI e.secParam) pos e.replyBound (cap e) oracle
         (Z e.secParam e.aux) s0 sO) :
-    ∃ own : ∀ κ, WirePos (Z.Reg κ ⊕ O κ),
-      IsOraclePPTOn (Operation := DeviceOperation ⊕ iI.Channel) encEnvParam encBool
-        (fun e : EnvParam => qLowerWith (iI.atParam e.secParam) (lendI e.secParam)
-          (own e.secParam) e.replyBound
-          ((Z.link M C) e.secParam e.aux)) := by
-  obtain ⟨ownZ, hprog, _⟩ := hZ
-  obtain ⟨cert⟩ := hM
-  refine ⟨fun κ => WirePos.interleave (ownZ κ) (cert.own κ), ?_⟩
+    IsOraclePPTOn (Operation := DeviceOperation ⊕ iI.Channel) encEnvParam encBool
+      (fun e : EnvParam => qLowerWith (iI.atParam e.secParam) (lendI e.secParam)
+        (WirePos.interleave (ownZ e.secParam) (cert.own e.secParam)) e.replyBound
+        ((Z.link M C) e.secParam e.aux)) := by
   let param : EnvParam → PPTParam n := fun e => ⟨e.secParam, e.replyBound, C⟩
   let envParam : EnvParam → EnvParam := fun e => ⟨e.secParam, cap e, e.aux⟩
   have hparam : ComputableInPolyTime param encEnvParam (encPPTParam n) := by realize_ppt [param]
@@ -144,10 +145,11 @@ theorem DepQEnvironmentOn.IsQPT.link_of_reachable
         (lendI e.secParam) pos e.replyBound (cap e) oracle
         (Z e.secParam e.aux) s0 sO) :
     (Z.link M C).IsQPT iI lendI := by
-  obtain ⟨own, h⟩ := hZ.isOraclePPTOn_qLowerWith_link_of_reachable hM C cap hcap hreach
-  obtain ⟨_, _, helem, hzero⟩ := hZ
+  obtain ⟨ownZ, hprog, helem, hzero⟩ := hZ
   obtain ⟨cert⟩ := hM
-  refine ⟨own, h, fun κ z => queriesSatisfy_host_link _ _ _ (helem κ z) (cert.elementary κ C), ?_⟩
+  refine ⟨fun κ => WirePos.interleave (ownZ κ) (cert.own κ),
+    Z.isOraclePPTOn_qLowerWith_link_of_reachable ownZ hprog cert C cap hcap hreach,
+    fun κ z => queriesSatisfy_host_link _ _ _ (helem κ z) (cert.elementary κ C), ?_⟩
   intro κ z
   change zeroExtend (Z.init κ z) (Wires.card (O κ)) = _
   rw [hzero, zeroExtend_basis, zeroIndex_zeros]

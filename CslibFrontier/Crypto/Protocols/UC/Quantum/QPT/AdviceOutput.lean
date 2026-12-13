@@ -155,6 +155,29 @@ def Placed (a : QuantumAdvice) (k : ℕ) {V : Type} [Wires V] (pos : WirePos V)
     (s : DeviceState (Wires.card V) Unit Unit) : Prop :=
   ∀ m (hm : ∀ v, pos v < m) (hw : a.width k ≤ m), padState pos m hm s = a.extend k m hw
 
+/-- Compare a closed native run with its lowering on any sufficiently large device.
+The threshold need only exist for the proof. The uniform program's polynomial address
+bound controls its actual register size. -/
+theorem Placed.exists_closed_run {V β : Type} [Wires V] {k : ℕ} {a : QuantumAdvice}
+    {pos : WirePos V} {s : DeviceState (Wires.card V) Unit Unit} (h : a.Placed k pos s)
+    (prog : ProbOracleComp (QPorts V (fun _ : Empty => Empty) OracleSpec.empty) β)
+    (helem : OracleComp.QueriesSatisfy IsElementaryReq prog) (b : ℕ) :
+    ∃ (m : ℕ) (hm : a.width k + b ≤ m),
+      (ProbOracleComp.runWith (deviceOracle m Unit)
+        (qLowerWith WordInterface.empty (lendCard := fun _ => 0) (fun e => e.elim) pos 0 prog)
+        (a.extend k m ((Nat.le_add_right _ _).trans hm))).map Prod.fst =
+      (ProbOracleComp.runWith (closedHandler V) prog s).map Prod.fst := by
+  let loc (i : Fin (Wires.card V)) := pos (Wires.equiv.symm i) + 1
+  let m := max (a.width k + b) (Finset.univ.sup loc)
+  have hm : a.width k + b ≤ m := le_max_left _ _
+  have hpos (v : V) : pos v < m := by
+    have hv := Finset.le_sup (f := loc) (Finset.mem_univ (Wires.equiv v))
+    apply Nat.lt_of_succ_le
+    simpa only [loc, Equiv.symm_apply_apply] using hv.trans (le_max_right (a.width k + b) _)
+  refine ⟨m, hm, ?_⟩
+  rw [← h m hpos]
+  exact runWith_qLowerWith_closed pos m hpos 0 prog helem s
+
 end QuantumAdvice
 
 namespace DepQEnvironmentOn
@@ -253,6 +276,21 @@ theorem exists_advised_output
     ProbOracleComp.QueriesSatisfy.mono (hbound k z) fun _ hq => hq.mono (Nat.le_add_left _ _)
   rw [a.extend_add k _ (hw k z), runWith_deviceOracle_zeroExtend b _ h, PMF.map_comp]
   rfl
+
+-- A word chosen by the input can address a measurement on the supplied device.
+private example (a : QuantumAdvice) :
+    ∃ law : ℕ → List Bool → PMF Bool, IsQPTWithAdvice a encBool law ∧
+      ∃ p : Polynomial ℕ, ∀ k z m (hm : a.width k + p.eval (k + z.length) ≤ m),
+        (ProbOracleComp.runWith (deviceOracle m Unit)
+          (DeviceProgram.requestBit (.inl .measure) z)
+          (a.extend k m ((Nat.le_add_right _ _).trans hm))).map Prod.fst = law k z := by
+  let prog (_ : ℕ) (z : List Bool) : FunctionOracleComp (DeviceOperation ⊕ Empty) Bool :=
+    DeviceProgram.requestBit (.inl .measure) z
+  have hp : IsOraclePPT encBool prog :=
+    DeviceProgram.isOraclePPTOn_requestBit _ _ (ComputableInPolyTime.snd encUnary encBits)
+  obtain ⟨p, h⟩ := exists_advised_output hp
+  obtain ⟨law, heq⟩ := h a
+  exact ⟨law, ⟨prog, p, hp, heq⟩, p, heq⟩
 
 end Word
 

@@ -17,7 +17,8 @@ public import CslibFrontier.Crypto.Computational.LWE.Quantum
 namespace Cslib.Crypto
 
 /-- Indistinguishability of the two CSLib decision-LWE ensembles by closed
-QPT tests with polynomial-length classical advice. The input is a single
+QPT tests with polynomial-length classical advice. This assumption is novel to this library.
+It uses the sample law of `DecisionLWE` with a different class of tests. The input is a single
 encoded augmented matrix. Sample count, modulus and noise law are parameters
 of the assumption. In particular, binary errors with superlinear sample
 counts require a separate hardness hypothesis. -/

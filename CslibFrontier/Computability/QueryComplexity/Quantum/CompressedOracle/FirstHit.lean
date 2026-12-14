@@ -19,7 +19,7 @@ with the hit tests away from one address. The proof follows the block decomposit
 of Don et al. [DonFehrMajenzSchaffner2022, Section 3].
 -/
 
-public section
+@[expose] public section
 
 namespace Cslib.Quantum.CompressedOracle
 
@@ -36,29 +36,29 @@ variable {β X P : Type*} [Fintype β] [DecidableEq β] [Fintype X] [LinearOrder
   [Fintype P] [DecidableEq P] (hit : X → β → Prop) [∀ x b, Decidable (hit x b)]
 
 /-- The projector `Π x` onto the basis states that hit the address `x`. -/
-@[expose]
 def hitProj (x : X) : Matrix β β ℂ :=
   diagonal fun b => if hit x b then 1 else 0
 
+/-- The projector `Σ ξ` onto the basis states whose first hit is the address `ξ`. -/
+def firstHitProj (ξ : X) : Matrix β β ℂ :=
+  diagonal fun b => if hit ξ b ∧ ∀ ξ' < ξ, ¬ hit ξ' b then 1 else 0
+
 /-- The projector `Σ none` onto the basis states that hit no address. -/
-@[expose]
 def noHitProj : Matrix β β ℂ :=
   diagonal fun b => if ∀ ξ, ¬ hit ξ b then 1 else 0
 
-/-- The projector for a specified first hit, including the outcome with no hit. -/
-@[expose]
+/-- The projectors of the first-hit measurement: `Σ (some ξ) = firstHitProj ξ` and
+`Σ none = noHitProj`. -/
 def outcomeProj : Option X → Matrix β β ℂ
   | none => noHitProj hit
-  | some ξ => diagonal fun b => if hit ξ b ∧ ∀ ξ' < ξ, ¬ hit ξ' b then 1 else 0
+  | some ξ => firstHitProj hit ξ
 
 /-- The **purified first-hit measurement** `M = ∑ ξ, Σ ξ ⊗ U ξ`, for unitaries `U ξ` on a
 purifying register `P`. -/
-@[expose]
 def purifiedMeas (U : Option X → Matrix P P ℂ) : Matrix (β × P) (β × P) ℂ :=
   ∑ ξ, outcomeProj hit ξ ⊗ₖ U ξ
 
 /-- The first address that the basis state `b` hits, or `none` if it hits none. -/
-@[expose]
 def firstHit (b : β) : Option X :=
   if h : ∃ ξ, hit ξ b then
     some ((univ.filter (hit · b)).min' (by
@@ -128,7 +128,7 @@ theorem outcomeProj_eq (ξ : Option X) :
     funext b
     exact if_congr firstHit_eq_none_iff.symm rfl rfl
   | some ξ =>
-    simp only [outcomeProj]
+    simp only [outcomeProj, firstHitProj]
     congr 1
     funext b
     exact if_congr firstHit_eq_some_iff.symm rfl rfl
@@ -256,7 +256,7 @@ private theorem normBound_laterUnitary {U : Option X → Matrix P P ℂ}
     · exact normBound_of_mem_unitaryGroup (hU _)
     · exact normBound_zero zero_le_one
 
-/-- Let `O` commute with the hit projector `Π ξ` of every
+/-- **DFMS Lemma 3.4**, abstract and diagonal. Let `O` commute with the hit projector `Π ξ` of every
 address `ξ ≠ x`. If `‖[O, Π x] φ‖ ≤ a ‖φ‖` and `‖[O, Σ none] φ‖ ≤ b ‖φ‖`, then the purified
 first-hit measurement satisfies `‖[O ⊗ 1, M] φ‖ ≤ (3 a + b) ‖φ‖`. -/
 theorem normBound_commutator_purifiedMeas (O : Matrix β β ℂ) (x : X)
@@ -388,6 +388,20 @@ theorem sum_norm_sq_commutator_outcomeProj_le_of_normBound (O : Matrix β β ℂ
   · intro ξ η hξη
     rw [inner_tensorVec, hU₀.2 hξη, mul_zero]
 
+/-- **The sum-of-squares form of Lemma 3.4.** If the purifying unitaries send a fixed basis vector
+`|p₀⟩` to orthonormal vectors, the commutators with the outcome projectors satisfy
+`∑ ξ, ‖[O, Σ ξ] φ‖² ≤ (3 a + b)² ‖φ‖²`. -/
+theorem sum_norm_sq_commutator_outcomeProj_le (O : Matrix β β ℂ) (x : X)
+    (hcomm : ∀ ξ, ξ ≠ x → O * hitProj hit ξ = hitProj hit ξ * O)
+    (U : Option X → Matrix P P ℂ) (hU : ∀ ξ, U ξ ∈ unitaryGroup P ℂ) (p₀ : P)
+    (hU₀ : Orthonormal ℂ fun ξ => (U ξ).toEuclideanLin (EuclideanSpace.single p₀ 1)) {a b : ℝ}
+    (ha : NormBound (O * hitProj hit x - hitProj hit x * O) a)
+    (hb : NormBound (O * noHitProj hit - noHitProj hit * O) b) (φ : EuclideanSpace ℂ β) :
+    ∑ ξ, ‖(O * outcomeProj hit ξ - outcomeProj hit ξ * O).toEuclideanLin φ‖ ^ 2 ≤
+      (3 * a + b) ^ 2 * ‖φ‖ ^ 2 :=
+  sum_norm_sq_commutator_outcomeProj_le_of_normBound O U p₀ hU₀
+    (normBound_commutator_purifiedMeas O x hcomm U hU ha hb) φ
+
 /-- The transposition `none ↔ ξ` of `Option X`, as a permutation matrix. -/
 def swapNone (ξ : Option X) : Matrix (Option X) (Option X) ℂ :=
   (Equiv.swap none ξ).permMatrix ℂ
@@ -401,6 +415,20 @@ theorem swapNone_toEuclideanLin_single (ξ : Option X) :
   ext o
   simp only [swapNone, Matrix.toLpLin_apply, WithLp.ofLp_toLp, permMatrix_mulVec,
     Function.comp_apply, PiLp.single_apply, Equiv.swap_apply_eq_iff, Equiv.swap_apply_left]
+
+/-- **The sum-of-squares form, with no purifying register.** If `O` commutes with the hit projector
+of every address but `x`, then `∑ ξ, ‖[O, Σ ξ] φ‖² ≤ (3 a + b)² ‖φ‖²`, the sum over the outcomes
+`ξ : Option X` of the first-hit measurement. -/
+theorem sum_norm_sq_commutator_outcomeProj_le' (O : Matrix β β ℂ) (x : X)
+    (hcomm : ∀ ξ, ξ ≠ x → O * hitProj hit ξ = hitProj hit ξ * O) {a b : ℝ}
+    (ha : NormBound (O * hitProj hit x - hitProj hit x * O) a)
+    (hb : NormBound (O * noHitProj hit - noHitProj hit * O) b) (φ : EuclideanSpace ℂ β) :
+    ∑ ξ, ‖(O * outcomeProj hit ξ - outcomeProj hit ξ * O).toEuclideanLin φ‖ ^ 2 ≤
+      (3 * a + b) ^ 2 * ‖φ‖ ^ 2 := by
+  refine sum_norm_sq_commutator_outcomeProj_le O x hcomm swapNone swapNone_mem_unitaryGroup none
+    ?_ ha hb φ
+  simp only [swapNone_toEuclideanLin_single]
+  exact EuclideanSpace.orthonormal_single
 
 end Measurement
 
@@ -431,7 +459,7 @@ theorem purifiedMeas_eq_controlled_submatrix {hit : X → ι → Prop} [∀ x b,
     · simp [hi]
   · simp [hk]
 
-/-- If each block `A k` of a controlled operator satisfies
+/-- **The controlled step of Theorem 3.1.** If each block `A k` of a controlled operator satisfies
 `‖[A k ⊗ 1, M] φ‖ ≤ c ‖φ‖` for a purified first-hit measurement `M`, then so does the controlled
 operator, against the measurement of the same hit predicate on `κ × ι`, which ignores the control.
 -/
@@ -463,7 +491,6 @@ variable {β X : Type*} [Fintype β] [DecidableEq β] [Fintype X] [LinearOrder X
   (hit : X → β → Prop) [∀ x b, Decidable (hit x b)]
 
 /-- The projector onto the basis states that hit no address other than `x`. -/
-@[expose]
 def noHitOffProj (x : X) : Matrix β β ℂ :=
   diagonal fun b => if ∀ ξ, ξ ≠ x → ¬ hit ξ b then 1 else 0
 
@@ -491,7 +518,8 @@ theorem commutator_noHitProj_eq (O : Matrix β β ℂ) (x : X)
   simp only [sub_mul, mul_sub, one_mul, mul_assoc]
   abel
 
-/-- If `O` commutes with the projector onto *no hit off `x`*, then `‖[O, Σ none]‖ ≤ ‖[O, Π x]‖`. -/
+/-- If `O` commutes with the projector onto *no hit off `x`*, then `‖[O, Σ none]‖ ≤ ‖[O, Π x]‖`,
+the step from Lemma 3.3 (b) to Lemma 3.3 (c). -/
 theorem normBound_commutator_noHitProj (O : Matrix β β ℂ) (x : X)
     (h : O * noHitOffProj hit x = noHitOffProj hit x * O) {a : ℝ}
     (ha : NormBound (O * hitProj hit x - hitProj hit x * O) a) :

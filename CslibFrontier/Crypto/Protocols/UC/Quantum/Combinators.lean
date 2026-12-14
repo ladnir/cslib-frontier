@@ -67,6 +67,19 @@ namespace QMachine
         (.inr ⟨.inl p, Function.Embedding.inr⟩))
     | .inr q => fun s => ProbOracleComp.simulate (liftImports LL L) ((M.handle q).run s)
 
+/-- `passRight` of `CslibFrontier.Crypto.Protocols.UC.GlobalSetup`: the shared right-hand import `R`
+is also exported, re-lent, without being intercepted. -/
+@[expose] def passRight {LL : ιL → Type} {L : ιL → Type}
+    (M : QMachine O (Sum.elim LL LR) (L ⊕ₒ R) LE E) :
+    QMachine O (Sum.elim LL LR) (L ⊕ₒ R) (Sum.elim LE LR) (E ⊕ₒ R) where
+  State := M.State
+  init := M.init
+  handle
+    | .inl e => M.handle e
+    | .inr i => StateT.lift (ProbOracleComp.query
+        (spec := QPorts (O ⊕ LR i) (Sum.elim LL LR) (L ⊕ₒ R))
+        (.inr ⟨.inr i, Function.Embedding.inr⟩))
+
 @[simp] theorem liftRight_handle_inl (LL : ιL → Type) (L : ιL → Type) (M : QMachine O LR R LE E)
     (p : ιL) (s : (M.liftRight LL L).State) :
     ((M.liftRight LL L).handle (.inl p)).run s = (fun a => (a, s)) <$> ProbOracleComp.query
@@ -288,7 +301,7 @@ theorem routeCorrupt_comp {n : ℕ} {In Out NetQ NetR : Type} {LP : Fin n × In 
   exact congrArg (QMachine.mk (M.comp P).State (M.comp P).init) (funext fun q => funext (key q))
 
 /-- Renaming the wires commutes with sending the imports to the right summand. -/
-private theorem simulate_wireMap_liftImports (LL : ιL → Type) (L : ιL → Type) {V V' β : Type}
+theorem simulate_wireMap_liftImports (LL : ιL → Type) (L : ιL → Type) {V V' β : Type}
     (g : V ↪ V') (p : ProbOracleComp (QPorts V LR R) β) :
     ProbOracleComp.simulate (wireMap g) (ProbOracleComp.simulate (liftImports LL L) p) =
       ProbOracleComp.simulate (liftImports LL L) (ProbOracleComp.simulate (wireMap g) p) := by

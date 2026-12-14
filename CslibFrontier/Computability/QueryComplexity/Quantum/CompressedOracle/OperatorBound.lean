@@ -7,9 +7,11 @@ Authors: Peter Rindal
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.Register
-import CslibFrontier.Foundations.Quantum.TableRegister
-import Mathlib.Analysis.InnerProductSpace.Adjoint
+public import CslibFrontier.Foundations.Quantum.TableRegister
+public import Mathlib.Analysis.InnerProductSpace.Adjoint
+public import Mathlib.LinearAlgebra.Matrix.Kronecker
+public import Mathlib.LinearAlgebra.Matrix.Permutation
+public import Mathlib.LinearAlgebra.UnitaryGroup
 
 /-!
 # Pointwise operator bounds for compressed queries
@@ -20,7 +22,7 @@ A common bound on blocks with orthogonal inputs and outputs also bounds their su
 The rank-two case will control the interaction of a reflection and a value projector.
 -/
 
-public section
+@[expose] public section
 
 namespace Cslib.Quantum.CompressedOracle
 
@@ -32,7 +34,6 @@ variable {ι κ : Type*} [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq
 /-! ### Pointwise operator bounds -/
 
 /-- The operator `A` has norm at most `c`, in pointwise form: `‖A φ‖ ≤ c ‖φ‖` for every `φ`. -/
-@[expose]
 def NormBound (A : Matrix ι ι ℂ) (c : ℝ) : Prop :=
   ∀ φ : EuclideanSpace ℂ ι, ‖A.toEuclideanLin φ‖ ≤ c * ‖φ‖
 
@@ -112,6 +113,9 @@ theorem normBound_of_mem_unitaryGroup {U : Matrix ι ι ℂ} (hU : U ∈ unitary
     NormBound U 1 := fun φ => by
   rw [norm_toEuclideanLin_of_mem_unitaryGroup hU, one_mul]
 
+theorem normBound_one : NormBound (1 : Matrix ι ι ℂ) 1 :=
+  normBound_of_mem_unitaryGroup (one_mem _)
+
 /-- A diagonal matrix with entries of modulus at most `1` is a contraction. -/
 theorem normBound_diagonal {d : ι → ℂ} (hd : ∀ i, ‖d i‖ ≤ 1) : NormBound (diagonal d) 1 :=
   fun φ => by
@@ -137,11 +141,58 @@ private theorem norm_sq_eq_sum_row (φ : EuclideanSpace ℂ (κ × ι)) :
     ‖φ‖ ^ 2 = ∑ k, ‖row φ k‖ ^ 2 := by
   simp only [EuclideanSpace.norm_sq_eq, Fintype.sum_prod_type, row]
 
+/-- The **controlled operator** `∑ k, |k⟩⟨k| ⊗ A k`: block diagonal, with the control `k` first.
+It is Mathlib's `Matrix.blockDiagonal`, which puts the control second, with the factors swapped
+(`controlled_submatrix_swap`); `Cslib.Quantum.TableRegister.ctrl` is `blockDiagonal` for a control
+by a table (`ctrl_eq_controlled_submatrix_swap`). -/
+def controlled (A : κ → Matrix ι ι ℂ) : Matrix (κ × ι) (κ × ι) ℂ :=
+  (blockDiagonal A).submatrix Prod.swap Prod.swap
+
+omit [Fintype ι] [DecidableEq ι] [Fintype κ] in
+@[simp] theorem controlled_apply (A : κ → Matrix ι ι ℂ) (i j : κ × ι) :
+    controlled A i j = if i.1 = j.1 then A i.1 i.2 j.2 else 0 :=
+  rfl
+
 omit [Fintype ι] [DecidableEq ι] [Fintype κ] in
 /-- Swapping the factors back gives Mathlib's `blockDiagonal`, with the control second. -/
 theorem controlled_submatrix_swap (A : κ → Matrix ι ι ℂ) :
     (controlled A).submatrix Prod.swap Prod.swap = blockDiagonal A :=
   rfl
+
+omit [Fintype ι] [DecidableEq ι] in
+/-- The controlled operator is `∑ k, |k⟩⟨k| ⊗ A k`. -/
+theorem controlled_eq_sum (A : κ → Matrix ι ι ℂ) :
+    controlled A = ∑ k, Matrix.single k k 1 ⊗ₖ A k := by
+  ext ⟨k, i⟩ ⟨k', i'⟩
+  simp only [controlled_apply, Matrix.sum_apply, kronecker_apply, Matrix.single_apply]
+  by_cases h : k = k'
+  · subst h
+    simp
+  · simp only [h, ite_false]
+    refine (sum_eq_zero fun x _ => ?_).symm
+    split_ifs with hx
+    · exact absurd (hx.1.symm.trans hx.2) h
+    · exact zero_mul _
+
+omit [Fintype ι] [DecidableEq ι] [Fintype κ] in
+/-- `1 ⊗ A` is controlled in the trivial way: Mathlib's `Matrix.one_kronecker`. -/
+theorem one_kronecker_eq_controlled (A : Matrix ι ι ℂ) :
+    (1 : Matrix κ κ ℂ) ⊗ₖ A = controlled fun _ => A := by
+  rw [Matrix.one_kronecker]
+  rfl
+
+omit [DecidableEq ι] in
+theorem controlled_mul_controlled (A B : κ → Matrix ι ι ℂ) :
+    controlled A * controlled B = controlled fun k => A k * B k := by
+  ext ⟨k, i⟩ ⟨k', j⟩
+  simp only [Matrix.mul_apply, Fintype.sum_prod_type, controlled_apply, ite_mul, zero_mul,
+    mul_ite, mul_zero]
+  by_cases hk : k = k'
+  · subst hk
+    simp
+  · simp only [hk, ite_false]
+    refine sum_eq_zero fun k'' _ => sum_eq_zero fun i'' _ => ?_
+    split_ifs <;> simp_all
 
 omit [Fintype ι] [DecidableEq ι] [Fintype κ] in
 theorem controlled_sub_controlled (A B : κ → Matrix ι ι ℂ) :
@@ -149,6 +200,17 @@ theorem controlled_sub_controlled (A B : κ → Matrix ι ι ℂ) :
   ext ⟨k, i⟩ ⟨k', j⟩
   simp only [Matrix.sub_apply, controlled_apply]
   split_ifs <;> simp
+
+omit [Fintype ι] [Fintype κ] in
+/-- A controlled diagonal operator is diagonal. -/
+theorem controlled_diagonal (g : κ → ι → ℂ) :
+    controlled (fun k => diagonal (g k)) = diagonal fun p : κ × ι => g p.1 p.2 := by
+  ext ⟨k, i⟩ ⟨k', i'⟩
+  simp only [controlled_apply, diagonal_apply, Prod.mk.injEq]
+  by_cases hk : k = k'
+  · subst hk
+    simp
+  · simp [hk]
 
 omit [Fintype ι] [DecidableEq ι] [Fintype κ] in
 /-- `(∑ k, |k⟩⟨k| ⊗ A k) ⊗ 1 = ∑ k, |k⟩⟨k| ⊗ (A k ⊗ 1)`, up to the associator. -/
@@ -160,6 +222,14 @@ theorem controlled_kronecker_one {P : Type*} [DecidableEq P] (A : κ → Matrix 
   simp only [kronecker_apply, controlled_apply, submatrix_apply, Equiv.prodAssoc_apply, ite_mul,
     zero_mul]
 
+omit [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ] in
+/-- **The bridge to the table register**: `Cslib.Quantum.TableRegister.ctrl` is the controlled
+operator with the factors swapped. -/
+theorem ctrl_eq_controlled_submatrix_swap {X : Type*} [Fintype X] {W : X → Type*}
+    [∀ x, DecidableEq (W x)] (K : TableRegister.Table W → Matrix ι ι ℂ) :
+    TableRegister.ctrl K = (controlled K).submatrix Prod.swap Prod.swap :=
+  rfl
+
 /-- A matrix commutes with `diagonal d` if `d` takes the same value at the two ends of each of its
 nonzero entries. -/
 theorem mul_diagonal_eq_diagonal_mul_of_apply_ne_zero {O : Matrix ι ι ℂ} {d : ι → ℂ}
@@ -170,22 +240,22 @@ theorem mul_diagonal_eq_diagonal_mul_of_apply_ne_zero {O : Matrix ι ι ℂ} {d 
   · simp [hO]
   · rw [h i j hO, mul_comm]
 
-private theorem norm_reindex {α β : Type*} [Fintype α] [Fintype β] (f : α ≃ β) (u : β → ℂ) :
-    ‖(WithLp.toLp 2 (u ∘ f) : EuclideanSpace ℂ α)‖ =
-      ‖(WithLp.toLp 2 u : EuclideanSpace ℂ β)‖ := by
-  simp only [EuclideanSpace.norm_eq, Function.comp_apply]
-  exact congrArg Real.sqrt (f.sum_comp fun j => ‖u j‖ ^ 2)
-
 /-- **Reindexing along an equivalence preserves a bound.** -/
 theorem NormBound.submatrix {A : Matrix ι ι ℂ} {c : ℝ} (h : NormBound A c) (e : κ ≃ ι) :
     NormBound (A.submatrix e e) c := by
   intro v
-  rw [Matrix.toLpLin_apply, submatrix_mulVec_equiv, norm_reindex]
-  have h' := h (WithLp.toLp 2 (v.ofLp ∘ e.symm))
-  rw [norm_reindex] at h'
-  exact h'
+  let w : EuclideanSpace ℂ ι := WithLp.toLp 2 (v.ofLp ∘ e.symm)
+  have hnorm (u : ι → ℂ) : ‖(WithLp.toLp 2 (u ∘ e) : EuclideanSpace ℂ κ)‖ =
+      ‖(WithLp.toLp 2 u : EuclideanSpace ℂ ι)‖ := by
+    simp only [EuclideanSpace.norm_eq, Function.comp_apply]
+    congr 1
+    exact e.sum_comp fun i => ‖u i‖ ^ 2
+  have hv : ‖v‖ = ‖w‖ := by
+    simpa [w, Function.comp_def] using hnorm (v.ofLp ∘ e.symm)
+  rw [Matrix.toLpLin_apply, submatrix_mulVec_equiv, hnorm, hv]
+  exact h w
 
-/-- A controlled operator is bounded by the common bound of its blocks. -/
+/-- **Corollary 2.2.** A controlled operator is bounded by the common bound of its blocks. -/
 theorem normBound_controlled {A : κ → Matrix ι ι ℂ} {c : ℝ} (h : ∀ k, NormBound (A k) c) :
     NormBound (controlled A) c := by
   rcases lt_or_ge c 0 with hc | hc
@@ -224,7 +294,7 @@ theorem kronecker {B : Matrix κ κ ℂ} (hA : NormBound A a) (hB : NormBound B 
 
 end NormBound
 
-/-! ### Orthogonal images and orthogonal supports -/
+/-! ### Lemma 2.1: orthogonal images and orthogonal supports -/
 
 /-- Pythagoras for a pairwise orthogonal finite family. -/
 theorem norm_sum_sq_of_pairwise_inner_eq_zero {N E : Type*} [Fintype N] [NormedAddCommGroup E]
@@ -236,7 +306,7 @@ theorem norm_sum_sq_of_pairwise_inner_eq_zero {N E : Type*} [Fintype N] [NormedA
   rw [inner_sum, sum_eq_single i (fun j _ hji => h (Ne.symm hji)) (by simp),
     inner_self_eq_norm_sq (𝕜 := ℂ)]
 
-/-- Operators in a finite family with pairwise orthogonal images
+/-- **Lemma 2.1**, for a finite family: operators with pairwise orthogonal images
 (`(A i)ᴴ * A j = 0`) and pairwise orthogonal supports (`A i * (A j)ᴴ = 0`) have a sum bounded by
 their common bound. -/
 theorem NormBound.sum_of_orthogonal {N : Type*} [Fintype N] {A : N → Matrix ι ι ℂ} {c : ℝ}
@@ -288,7 +358,7 @@ theorem NormBound.sum_of_orthogonal {N : Type*} [Fintype N] {A : N → Matrix ι
     _ = c ^ 2 * ∑ i, ‖ψ i‖ ^ 2 := (mul_sum _ _ _).symm
     _ ≤ c ^ 2 * ‖φ‖ ^ 2 := mul_le_mul_of_nonneg_left hbessel (sq_nonneg c)
 
-/-- Two operators with orthogonal images (`Aᴴ * B = 0`) and orthogonal supports
+/-- **Lemma 2.1.** Two operators with orthogonal images (`Aᴴ * B = 0`) and orthogonal supports
 (`A * Bᴴ = 0`) have a sum bounded by the larger of their bounds. -/
 theorem NormBound.add_of_orthogonal {A B : Matrix ι ι ℂ} {a b : ℝ} (hA : NormBound A a)
     (hB : NormBound B b) (himg : Aᴴ * B = 0) (hsupp : A * Bᴴ = 0) :
@@ -313,6 +383,15 @@ theorem NormBound.add_of_orthogonal {A B : Matrix ι ι ℂ} {a b : ℝ} (hA : N
       cases i <;> cases j <;> simp_all)
   simpa [Fintype.sum_bool] using h
 
+/-- A rank-one operator `|u⟩⟨v|` applied to `φ`. -/
+theorem vecMulVec_toEuclideanLin (u v φ : EuclideanSpace ℂ ι) :
+    (vecMulVec u.ofLp (star v.ofLp)).toEuclideanLin φ = ⟪v, φ⟫_ℂ • u := by
+  ext i
+  simp only [Matrix.toLpLin_apply, WithLp.ofLp_toLp, mulVec, dotProduct, vecMulVec_apply,
+    WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, EuclideanSpace.inner_eq_star_dotProduct,
+    Pi.star_apply, sum_mul]
+  exact sum_congr rfl fun j _ => by ring
+
 /-- The rank-one operator `|u⟩⟨v|` has norm at most `‖u‖ ‖v‖`. -/
 theorem normBound_vecMulVec (u v : EuclideanSpace ℂ ι) :
     NormBound (vecMulVec u.ofLp (star v.ofLp)) (‖u‖ * ‖v‖) := fun φ => by
@@ -324,8 +403,8 @@ private theorem star_dotProduct_eq_inner (u v : EuclideanSpace ℂ ι) :
     star u.ofLp ⬝ᵥ v.ofLp = ⟪u, v⟫_ℂ := by
   rw [EuclideanSpace.inner_eq_star_dotProduct, dotProduct_comm]
 
-/-- If `w ⊥ r`, then `|w⟩⟨r| - |r⟩⟨w|` has norm at
-most `‖w‖ ‖r‖`. -/
+/-- **The paper's eq. (1), for orthogonal vectors**: if `w ⊥ r`, then `|w⟩⟨r| - |r⟩⟨w|` has norm at
+most `‖w‖ ‖r‖`. It follows from Lemma 2.1. -/
 theorem normBound_vecMulVec_sub_vecMulVec (w r : EuclideanSpace ℂ ι) (h : ⟪w, r⟫_ℂ = 0) :
     NormBound (vecMulVec w.ofLp (star r.ofLp) - vecMulVec r.ofLp (star w.ofLp)) (‖w‖ * ‖r‖) := by
   have h' : ⟪r, w⟫_ℂ = 0 := by rw [← inner_conj_symm, h, map_zero]

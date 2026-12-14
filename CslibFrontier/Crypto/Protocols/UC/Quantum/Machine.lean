@@ -895,7 +895,7 @@ variable {Ref : Type} [Fintype Ref] [DecidableEq Ref]
 
 /-- **The closed device does not see a bijection of its wires**: running a program renamed along
 `f : V ≃ V'` from the moved state has the output law of running the program. -/
-private theorem runWith_closedHandler_wireMap_fst {V V' : Type} [Wires V] [Wires V'] {α : Type}
+theorem runWith_closedHandler_wireMap_fst {V V' : Type} [Wires V] [Wires V'] {α : Type}
     (f : V ≃ V') (p : ProbOracleComp (QPorts V (fun _ : Empty => Empty) OracleSpec.empty) α)
     (s : DeviceState (Wires.card V) Ref Unit) :
     (ProbOracleComp.runWith (closedHandler V')
@@ -915,7 +915,7 @@ private theorem embedMatrix_mul {X Y Y' : Type} [Fintype Y] [DecidableEq Y] [Dec
 appending the fresh wires of `O₁ ⊕ O₂` at once, once the wires are moved along `Equiv.sumAssoc`.
 This is `zeroExtend (zeroExtend ρ a) b = zeroExtend ρ (a + b)` across `Nat.add_assoc`, in the form
 `runWith_closedHandler_wireMap_fst` consumes. -/
-private theorem relabelState_sumAssoc_zeroExtend {WZ O₁ O₂ : Type} [Wires WZ] [Wires O₁] [Wires O₂]
+theorem relabelState_sumAssoc_zeroExtend {WZ O₁ O₂ : Type} [Wires WZ] [Wires O₁] [Wires O₂]
     (ρ : DeviceState (Wires.card WZ) Ref Unit) :
     relabelState (Equiv.sumAssoc WZ O₁ O₂)
         (zeroExtend (zeroExtend ρ (Wires.card O₁)) (Wires.card O₂)) =
@@ -1023,7 +1023,7 @@ as a call against a classical machine does (`QMachine.isQueryBounded_host_runFro
 section Budgets
 
 /-- Renaming wires makes one call per call. -/
-private theorem isQueryBounded_wireMap_call {ι : Type} {L Q : ι → Type} {V V' : Type} (f : V ↪ V')
+theorem isQueryBounded_wireMap_call {ι : Type} {L Q : ι → Type} {V V' : Type} (f : V ↪ V')
     (q : QOp V ⊕ (Σ g : ι, L g ↪ V)) :
     OracleComp.IsQueryBounded (wireMap (L := L) (Q := Q) f q) 1 := by
   rcases q with op | ⟨g, e⟩ <;> exact OracleComp.IsCostBounded.query _

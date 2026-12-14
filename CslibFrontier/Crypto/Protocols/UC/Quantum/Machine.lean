@@ -792,7 +792,7 @@ private theorem closedHandler_relabelState (f : V ≃ V') (op : QOp V)
 
 /-- **Moving the wires of the closed register**: running a program on the register `V` and then
 moving the wires along `f : V ≃ V'` is running the renamed program on the moved state. -/
-private theorem runWith_closedHandler_wireMap {α : Type} (f : V ≃ V')
+theorem runWith_closedHandler_wireMap {α : Type} (f : V ≃ V')
     (p : ProbOracleComp (QPorts V (fun _ : Empty => Empty) OracleSpec.empty) α)
     (s : DeviceState (Wires.card V) Ref Unit) :
     (ProbOracleComp.runWith (closedHandler V) p s).map (fun x => (x.1, relabelState f x.2)) =
@@ -817,7 +817,7 @@ theorem simulate_wireMap_refl {ι W β : Type} {L Q : ι → Type}
 
 /-- **Moving fresh wires**: moving the wires of `WZ ⊕ O` along a bijection that fixes `WZ` keeps
 `ρ` on `WZ` and the fresh wires in `|0⟩`. -/
-private theorem relabelState_zeroExtend {WZ O O' : Type} [Wires WZ] [Wires O] [Wires O']
+theorem relabelState_zeroExtend {WZ O O' : Type} [Wires WZ] [Wires O] [Wires O']
     (F : WZ ⊕ O ≃ WZ ⊕ O') (hF : ∀ w, F (.inl w) = .inl w)
     (ρ : DeviceState (Wires.card WZ) Ref Unit) :
     relabelState F (zeroExtend ρ (Wires.card O)) = zeroExtend ρ (Wires.card O') := by

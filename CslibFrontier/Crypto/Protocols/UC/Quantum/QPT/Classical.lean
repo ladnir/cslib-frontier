@@ -33,7 +33,8 @@ request word paired with the empty list of lent positions (`qLiftQuery`).
 * `isOraclePPTOn_qLiftQuery`, `support_simulate_qLiftQuery_subset`,
   `queriesSatisfy_simulate_liftC`, `queriesSatisfy_isElementaryReq_sample`: the relabelling is
   strict oracle PPT, adds no result, and a lifted program applies no unitary.
-* `Machine.IsPPTFamily.toQ`: a strict-PPT family lifts to a strict-QPT family.
+* `PPTCertificate.toQ`, `Machine.IsPPTFamily.toQ`: a strict-PPT certificate lifts to a strict-QPT
+  certificate with the same state codec.
 * `Protocol.IsPPT.toQ`, `Adversary.IsPPT.toQ`, `Environment.IsPPT.toQ`,
   `IdealFunctionality.IsPPT.toQ`: the same for the lifts `Protocol.toQ`, `ExecAdversary.toQ`,
   `Environment.toQ`, `IdealFunctionality.toQ`.
@@ -149,11 +150,60 @@ theorem qWordHandle_ofMachine (M : ℕ → Finset (Fin n) → Machine I E)
   congr 1
   exact qLowerWith_simulate_liftC _ _ _ _ _
 
-/-- Library infrastructure (no cited result): **a strict-PPT machine family is strict QPT** once
-lifted by `QMachine.ofMachine`, over the same word interfaces, for every import lending of empty
-types and every export lending whose cardinality is polynomial-time computable (`hcard`, the form
-of `QPTCertificate.lendCard`). The lifted machine has no register (`own` is the embedding of
-`Empty`) and ignores the wires it is lent. -/
+/-- Lift a strict-PPT machine certificate while preserving its state codec. The lifted machine
+has no register, imports classical ports, and ignores any wires lent to it. -/
+@[no_expose] noncomputable def _root_.Cslib.Crypto.Protocols.UC.PPTCertificate.toQ
+    {M : ℕ → Finset (Fin n) → Machine I E} {iI : WordInterface I} {iE : WordInterface E}
+    (cert : PPTCertificate M iI iE) {LI : ℕ → ιI → Type} [∀ κ i, IsEmpty (LI κ i)]
+    {cardI : ℕ → ιI → ℕ} (lendI : ∀ κ i, LI κ i ≃ Fin (cardI κ i))
+    {LE : ℕ → ιE → Type} {cardE : ℕ → ιE → ℕ} (lendE : ∀ κ q, LE κ q ≃ Fin (cardE κ q))
+    (hcard : ComputableInPolyTime
+      (fun x : PPTParam n × (iE.Channel × List Bool) =>
+        cardE x.1.secParam (iE.decodeQuery x.2.1 x.2.2))
+      (encProd (encPPTParam n) (encProd (encFinite iE.Channel) encBits)) encUnary) :
+    QPTCertificate (O := fun _ => Empty)
+      (fun κ C => QMachine.ofMachine (LI κ) (LE κ) (M κ C)) iI iE lendI lendE := by
+  refine {
+    codec := cert.codec
+    own := fun _ => Function.Embedding.ofIsEmpty
+    init := cert.init
+    handle := ?_
+    normalize := cert.normalize
+    lendCard := hcard
+    growth := cert.growth
+    growth_poly := cert.growth_poly
+    preserve := ?_
+    elementary := fun κ C q s => queriesSatisfy_simulate_liftC _ }
+  · refine (IsOraclePPTOn.isOraclePPTOn_simulate (operationEncoding := encFinite iI.Channel)
+      (handler := fun a call => qLiftQuery a.1.replyBound call)
+      cert.handle (prepare := id) (by realize_ppt)
+      (isOraclePPTOn_qLiftQuery
+        (limit := fun a : PPTParam n × (iE.Channel × List Bool) × List Bool => a.1.replyBound)
+        (by realize_ppt))).congr
+      fun x State oracle s => ?_
+    exact congrArg (fun prog => ProbOracleComp.runWith oracle prog s)
+      (qWordHandle_ofMachine M iI iE lendI lendE cert.codec x.1 x.2.1 x.2.2).symm
+  · intro p request s result hresult
+    have hr := (congrArg (fun prog => result ∈ OracleComp.support prog)
+      (qWordHandle_ofMachine M iI iE lendI lendE cert.codec p request
+        ((cert.codec p.secParam p.corrupted).enc s))).mp hresult
+    exact cert.preserve p request s result (support_simulate_qLiftQuery_subset _ _ hr)
+
+/-- The classical lift preserves the original state encoding. -/
+theorem _root_.Cslib.Crypto.Protocols.UC.PPTCertificate.toQ_codec
+    {M : ℕ → Finset (Fin n) → Machine I E} {iI : WordInterface I} {iE : WordInterface E}
+    (cert : PPTCertificate M iI iE) {LI : ℕ → ιI → Type} [∀ κ i, IsEmpty (LI κ i)]
+    {cardI : ℕ → ιI → ℕ} (lendI : ∀ κ i, LI κ i ≃ Fin (cardI κ i))
+    {LE : ℕ → ιE → Type} {cardE : ℕ → ιE → ℕ} (lendE : ∀ κ q, LE κ q ≃ Fin (cardE κ q))
+    (hcard : ComputableInPolyTime
+      (fun x : PPTParam n × (iE.Channel × List Bool) =>
+        cardE x.1.secParam (iE.decodeQuery x.2.1 x.2.2))
+      (encProd (encPPTParam n) (encProd (encFinite iE.Channel) encBits)) encUnary) :
+    (cert.toQ lendI lendE hcard).codec = cert.codec := by
+  simp only [PPTCertificate.toQ]
+
+/-- A uniform strict-PPT family lifts to a strict-QPT family when the exported lending
+cardinalities have a uniform polynomial-time calculation. -/
 theorem _root_.Cslib.Crypto.Protocols.UC.Machine.IsPPTFamily.toQ
     {M : ℕ → Finset (Fin n) → Machine I E} {iI : WordInterface I} {iE : WordInterface E}
     (h : Machine.IsPPTFamily M iI iE) {LI : ℕ → ιI → Type} [∀ κ i, IsEmpty (LI κ i)]
@@ -165,30 +215,8 @@ theorem _root_.Cslib.Crypto.Protocols.UC.Machine.IsPPTFamily.toQ
       (encProd (encPPTParam n) (encProd (encFinite iE.Channel) encBits)) encUnary) :
     QMachine.IsQPTFamily (O := fun _ => Empty)
       (fun κ C => QMachine.ofMachine (LI κ) (LE κ) (M κ C)) iI iE lendI lendE := by
-  rcases h with ⟨cert⟩
-  refine ⟨{
-    codec := cert.codec
-    own := fun _ => Function.Embedding.ofIsEmpty
-    init := cert.init
-    handle := ?_
-    normalize := cert.normalize
-    lendCard := hcard
-    growth := cert.growth
-    growth_poly := cert.growth_poly
-    preserve := ?_
-    elementary := fun κ C q s => queriesSatisfy_simulate_liftC _ }⟩
-  · refine (IsOraclePPTOn.isOraclePPTOn_simulate (operationEncoding := encFinite iI.Channel)
-      (handler := fun a call => qLiftQuery a.1.replyBound call)
-      cert.handle (prepare := id) (by realize_ppt)
-      (isOraclePPTOn_qLiftQuery
-        (limit := fun a : PPTParam n × (iE.Channel × List Bool) × List Bool => a.1.replyBound)
-        (by realize_ppt))).congr
-      fun x State oracle s => ?_
-    rw [qWordHandle_ofMachine]
-    rfl
-  · intro p request s result hresult
-    rw [qWordHandle_ofMachine] at hresult
-    exact cert.preserve p request s result (support_simulate_qLiftQuery_subset _ _ hresult)
+  obtain ⟨cert⟩ := h
+  exact ⟨cert.toQ lendI lendE hcard⟩
 
 /-! ### Protocols, adversaries, environments and ideal functionalities -/
 

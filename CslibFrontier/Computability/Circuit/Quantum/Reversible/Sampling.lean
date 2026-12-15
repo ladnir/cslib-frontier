@@ -149,14 +149,13 @@ theorem wellFormed_samplerCodes (n : ℕ) (code : List (Op × List ℕ) × List 
 
 /-! ### Classical correctness -/
 
-/-- Copying an output block writes source `outputs[j]` into target `base + j`, provided the target
-block starts after every possible source and is initially zero. -/
-theorem readBit_classicalRun_outputCopyCodes {W z base : ℕ} {outputs : List ℕ}
+/-- Copying an output block XORs source `outputs[j]`, capped at `z`, into target `base + j`
+when the target block follows every possible source. -/
+theorem readBit_classicalRun_outputCopyCodes_xor {W z base : ℕ} {outputs : List ℕ}
     (hzb : z < base) (hW : base + outputs.length ≤ W) (X : Fin W → Bool)
-    (hX : ∀ j < outputs.length, readBit X (base + j) = false) {j : ℕ}
-    (hj : j < outputs.length) :
+    {j : ℕ} (hj : j < outputs.length) :
     readBit (classicalRun (outputCopyCodes z base outputs) X) (base + j) =
-      readBit X (outQubit z (outputs.getD j 0)) := by
+      (readBit X (base + j) ^^ readBit X (outQubit z (outputs.getD j 0))) := by
   have hlt (g : GateCode) (hg : g ∈ outputCopyCodes z base outputs) : g.2.1 < W := by
     obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hg
     have := (List.mem_zipIdx hp).2.1
@@ -177,7 +176,17 @@ theorem readBit_classicalRun_outputCopyCodes {W z base : ℕ} {outputs : List �
     List.mem_map.mpr ⟨(outputs[j], j),
       List.mem_zipIdx_iff_getElem?.mpr (List.getElem?_eq_getElem hj),
       by simp [List.getD_eq_getElem?_getD, hj]⟩
-  simpa [hX j hj] using readBit_classicalRun_of_mem hlt hnd hread X hmem
+  simpa using readBit_classicalRun_of_mem hlt hnd hread X hmem
+
+/-- Copying an output block writes source `outputs[j]` into target `base + j`, provided the target
+block starts after every possible source and is initially zero. -/
+theorem readBit_classicalRun_outputCopyCodes {W z base : ℕ} {outputs : List ℕ}
+    (hzb : z < base) (hW : base + outputs.length ≤ W) (X : Fin W → Bool)
+    (hX : ∀ j < outputs.length, readBit X (base + j) = false) {j : ℕ}
+    (hj : j < outputs.length) :
+    readBit (classicalRun (outputCopyCodes z base outputs) X) (base + j) =
+      readBit X (outQubit z (outputs.getD j 0)) := by
+  simpa only [hX j hj, Bool.false_xor] using readBit_classicalRun_outputCopyCodes_xor hzb hW X hj
 
 /-- **Basis-state correctness of the classical suffix**: on a seed `x` followed by zero ancillas,
 the copied output block is exactly the output of the typed Boolean circuit. -/

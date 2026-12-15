@@ -119,13 +119,36 @@ theorem typedRegEmbed_some (e : W ↪ (Fin w → Bool)) (v : W) :
     typedRegEmbed e (some v) = regEmbed w (some (e v)) :=
   rfl
 
-/-- The decoding of a value: the left inverse of the encoding, a fixed value off its range. -/
-noncomputable def typedDecode [Nonempty W] (e : W ↪ (Fin w → Bool)) (h : Fin w → Bool) : W :=
-  Function.invFun e h
+/-- A canonical reply for an invalid measurement. The least encoded word is
+unique because the encoding is injective. It is the all-zero word whenever
+that word is a valid encoding. This specifies the value, independently of an algorithm
+for normalizing replies. -/
+noncomputable def typedDefault [Nonempty W] (e : W ↪ (Fin w → Bool)) : W := by
+  classical
+  let _ : Fintype W := Fintype.ofInjective e e.injective
+  exact (Finset.univ.exists_min_image (fun v => List.ofFn (e v)) Finset.univ_nonempty).choose
+
+theorem typedDefault_min [Nonempty W] (e : W ↪ (Fin w → Bool)) (v : W) :
+    List.ofFn (e (typedDefault e)) ≤ List.ofFn (e v) := by
+  classical
+  let _ : Fintype W := Fintype.ofInjective e e.injective
+  exact (Finset.univ.exists_min_image (fun x => List.ofFn (e x))
+    Finset.univ_nonempty).choose_spec.2 v (Finset.mem_univ _)
+
+/-- The left inverse of an encoding, with a canonical value off its range. -/
+noncomputable def typedDecode [Nonempty W] (e : W ↪ (Fin w → Bool)) (h : Fin w → Bool) : W := by
+  classical
+  exact if h ∈ Set.range e then Function.invFun e h else typedDefault e
 
 @[simp] theorem typedDecode_apply [Nonempty W] (e : W ↪ (Fin w → Bool)) (v : W) :
-    typedDecode e (e v) = v :=
-  Function.leftInverse_invFun e.injective v
+    typedDecode e (e v) = v := by
+  simp only [typedDecode, Set.mem_range_self, ↓reduceIte]
+  exact Function.leftInverse_invFun e.injective v
+
+theorem typedDecode_of_notMem [Nonempty W] (e : W ↪ (Fin w → Bool)) {h : Fin w → Bool}
+    (hh : h ∉ Set.range e) : typedDecode e h = typedDefault e := by
+  simp only [typedDecode, hh, ↓reduceIte]
+
 
 end Layout
 

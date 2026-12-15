@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Lowering
-public import CslibFrontier.Crypto.Protocols.UC.PPT
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentInterface
 
 /-!
 # Strict-QPT certificates for typed quantum UC machine families
@@ -43,8 +43,8 @@ Every definition in this file is a library construction for this word model, as 
 
 * `QStateCodec`: binary state presentation for a family of quantum machines, as `StateCodec`.
 * `qWordHandle`: one word-level activation over the device channels, as `wordHandle`.
-* `QPTCertificate`: strict-QPT certificate, as `PPTCertificate`, with `own`, `lendCard`,
-  `elementary`.
+* `DepQPTCertificate`: one program for all security-dependent typed interfaces.
+* `QPTCertificate`: its specialization to constant typed interfaces.
 * `QMachine.IsQPTFamily`: as `Machine.IsPPTFamily`.
 
 ## Main results
@@ -57,6 +57,8 @@ Every definition in this file is a library construction for this word model, as 
 namespace Cslib.Crypto.Protocols.UC.Quantum
 
 open Cslib.Quantum Cslib.Probability Turing.MultiTapeTM
+
+section FixedActivation
 
 variable {n : ℕ} {O : ℕ → Type} {ιI ιE : Type} {LI : ℕ → ιI → Type} {I : ιI → Type}
   {LE : ℕ → ιE → Type} {E : ιE → Type}
@@ -87,24 +89,41 @@ noncomputable def qWordHandle
       (WirePos.frame (own p.secParam) (cardE p.secParam q) (lendE p.secParam q)) p.replyBound
       (((M p.secParam p.corrupted).handle q).run ((codec p.secParam p.corrupted).decode state))
 
-/-- Library construction (no cited definition; not Definition 6 of [Canetti2020]): a strict-QPT
-certificate for a quantum UC machine family `M` in this library's word model, as
-`PPTCertificate`, over the lending orders `lendI` and `lendE`.
+end FixedActivation
 
-* `codec`, `init`, `normalize`, `growth`, `growth_poly` are those of `PPTCertificate`.
-* `own` is the word encoding of the register's wires (`WirePos`).
-* `handle` certifies `qWordHandle` as a uniform strict oracle-PPT program on `encHandlerCall`
-  over the device channels and the imported channels.
-* `lendCard` certifies the number of lent wires of a request in polynomial time, in unary.
-* `preserve` bounds additive encoded-state growth, as `PPTCertificate.preserve`.
-* `elementary`: every unitary of every activation is elementary. -/
-structure QPTCertificate
-    (M : (κ : ℕ) → Finset (Fin n) → QMachine (O κ) (LI κ) I (LE κ) E)
-    (iI : WordInterface I) (iE : WordInterface E) {cardI : ℕ → ιI → ℕ}
-    (lendI : ∀ κ i, LI κ i ≃ Fin (cardI κ i)) {cardE : ℕ → ιE → ℕ}
+section Growing
+
+variable {n : ℕ} {O : ℕ → Type} {ιI ιE : ℕ → Type}
+  {LI I : (κ : ℕ) → ιI κ → Type} {LE E : (κ : ℕ) → ιE κ → Type}
+
+/-- State codecs indexed by the security parameter and the corruption set. -/
+abbrev DepQStateCodec
+    (M : (κ : ℕ) → Finset (Fin n) → QMachine (O κ) (LI κ) (I κ) (LE κ) (E κ)) :=
+  ∀ κ C, WordCodec (M κ C).State
+
+/-- Lower an activation at the queried security parameter. The result uses
+the fixed word channels of the imported interface. -/
+noncomputable abbrev qWordHandleDep
+    (M : (κ : ℕ) → Finset (Fin n) → QMachine (O κ) (LI κ) (I κ) (LE κ) (E κ))
+    (iI : DepWordInterface I) (iE : DepWordInterface E) {cardI : ∀ κ, ιI κ → ℕ}
+    (lendI : ∀ κ i, LI κ i ≃ Fin (cardI κ i)) {cardE : ∀ κ, ιE κ → ℕ}
+    (lendE : ∀ κ q, LE κ q ≃ Fin (cardE κ q)) (own : ∀ κ, WirePos (O κ))
+    (codec : DepQStateCodec M) (p : PPTParam n) (request : iE.Channel × List Bool)
+    (state : List Bool) :
+    FunctionOracleComp (DeviceOperation ⊕ iI.Channel) (List Bool × List Bool) :=
+  qWordHandle (fun _ => M p.secParam) (iI.atParam p.secParam) (iE.atParam p.secParam)
+    (fun _ => lendI p.secParam) (fun _ => lendE p.secParam) (fun _ => own p.secParam)
+    (fun _ => codec p.secParam) p request state
+
+/-- One uniform strict-QPT implementation of a machine with security-dependent
+ports. The encoded activation takes the parameter and the two input words. -/
+structure DepQPTCertificate
+    (M : (κ : ℕ) → Finset (Fin n) → QMachine (O κ) (LI κ) (I κ) (LE κ) (E κ))
+    (iI : DepWordInterface I) (iE : DepWordInterface E) {cardI : ∀ κ, ιI κ → ℕ}
+    (lendI : ∀ κ i, LI κ i ≃ Fin (cardI κ i)) {cardE : ∀ κ, ιE κ → ℕ}
     (lendE : ∀ κ q, LE κ q ≃ Fin (cardE κ q)) : Type where
   /-- Binary presentation of the family's private classical states. -/
-  codec : QStateCodec M
+  codec : DepQStateCodec M
   /-- Word positions of the register's wires. -/
   own : ∀ κ, WirePos (O κ)
   /-- Initializing the machine and encoding its initial state is uniform strict PPT under
@@ -116,7 +135,7 @@ structure QPTCertificate
   handle : IsOraclePPTOn
     (encHandlerCall (encPPTParam n) (encFinite iE.Channel) encBits)
     (encProd encBits encBits)
-    (fun x => qWordHandle M iI iE lendI lendE own codec x.1 x.2.1 x.2.2)
+    (fun x => qWordHandleDep M iI iE lendI lendE own codec x.1 x.2.1 x.2.2)
   /-- Decoding and re-encoding an arbitrary state word is uniformly computable in polynomial time
   (`enc ∘ decode`), as `PPTCertificate.normalize`. -/
   normalize : ComputableInPolyTime
@@ -128,7 +147,7 @@ structure QPTCertificate
   parameter and the request. -/
   lendCard : ComputableInPolyTime
     (fun x : PPTParam n × (iE.Channel × List Bool) =>
-      cardE x.1.secParam (iE.decodeQuery x.2.1 x.2.2))
+      cardE x.1.secParam (iE.decodeQuery x.1.secParam x.2.1 x.2.2))
     (encProd (encPPTParam n) (encProd (encFinite iE.Channel) encBits)) encUnary
   /-- Additive encoded-state growth bound per activation, depending only on the parameter and
   request word (not on the current state). -/
@@ -142,11 +161,48 @@ structure QPTCertificate
   preserve : ∀ (p : PPTParam n) (request : iE.Channel × List Bool)
     (s : (M p.secParam p.corrupted).State),
     ∀ result ∈ OracleComp.support
-      (qWordHandle M iI iE lendI lendE own codec p request ((codec p.secParam p.corrupted).enc s)),
+      (qWordHandleDep M iI iE lendI lendE own codec p request
+        ((codec p.secParam p.corrupted).enc s)),
       result.2.length ≤ ((codec p.secParam p.corrupted).enc s).length + growth p request.2
   /-- Every unitary of every activation, from every state, is elementary. -/
   elementary : ∀ κ C q s,
     OracleComp.QueriesSatisfy IsElementaryReq (((M κ C).handle q).run s)
+
+/-- Finite typed ports may vary with the security parameter. Uniformity is
+witnessed by one activation certificate on the common word interface. -/
+abbrev QMachine.IsDepQPTFamily
+    (M : (κ : ℕ) → Finset (Fin n) → QMachine (O κ) (LI κ) (I κ) (LE κ) (E κ))
+    (iI : DepWordInterface I) (iE : DepWordInterface E) {cardI : ∀ κ, ιI κ → ℕ}
+    (lendI : ∀ κ i, LI κ i ≃ Fin (cardI κ i)) {cardE : ∀ κ, ιE κ → ℕ}
+    (lendE : ∀ κ q, LE κ q ≃ Fin (cardE κ q)) : Prop :=
+  Nonempty (DepQPTCertificate M iI iE lendI lendE)
+
+end Growing
+
+variable {n : ℕ} {O : ℕ → Type} {ιI ιE : Type} {LI : ℕ → ιI → Type} {I : ιI → Type}
+  {LE : ℕ → ιE → Type} {E : ιE → Type}
+
+/-- A strict-QPT certificate on fixed typed ports. The activation, wire positions, and
+growth bounds are exactly the ones in the security-dependent certificate. -/
+abbrev QPTCertificate
+    (M : (κ : ℕ) → Finset (Fin n) → QMachine (O κ) (LI κ) I (LE κ) E)
+    (iI : WordInterface I) (iE : WordInterface E) {cardI : ℕ → ιI → ℕ}
+    (lendI : ∀ κ i, LI κ i ≃ Fin (cardI κ i)) {cardE : ℕ → ιE → ℕ}
+    (lendE : ∀ κ q, LE κ q ≃ Fin (cardE κ q)) : Type :=
+  DepQPTCertificate (I := fun _ => I) (E := fun _ => E) M
+    (DepWordInterface.const iI) (DepWordInterface.const iE) lendI lendE
+
+/-- Lowering on constant typed ports is the original word activation. -/
+theorem qWordHandleDep_const
+    (M : (κ : ℕ) → Finset (Fin n) → QMachine (O κ) (LI κ) I (LE κ) E)
+    (iI : WordInterface I) (iE : WordInterface E) {cardI : ℕ → ιI → ℕ}
+    (lendI : ∀ κ i, LI κ i ≃ Fin (cardI κ i)) {cardE : ℕ → ιE → ℕ}
+    (lendE : ∀ κ q, LE κ q ≃ Fin (cardE κ q)) (own : ∀ κ, WirePos (O κ))
+    (codec : QStateCodec M) (p : PPTParam n) (request : iE.Channel × List Bool)
+    (state : List Bool) :
+    qWordHandleDep (I := fun _ => I) (E := fun _ => E) M (DepWordInterface.const iI)
+      (DepWordInterface.const iE) lendI lendE own codec p request state =
+    qWordHandle M iI iE lendI lendE own codec p request state := rfl
 
 /-- Library infrastructure (no cited result): `QPTCertificate.preserve` in the exact invariant
 and additive-growth form consumed by

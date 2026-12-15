@@ -87,7 +87,7 @@ reindexed state. -/
 theorem qexec_onWires_finCongr (hRefl : QexecOnWiresRefl) {Ref : Type} [Fintype Ref]
     [DecidableEq Ref] (π : OpenProtocol Ih n In Out NetQ NetR) (G : ℕ → QFunctionality Ih LG QG)
     {a b : ℕ → ℕ} (h : ∀ κ, a κ = b κ) (B : QAdversary n In Out NetQ NetR AdvQ AdvR kE a LG QG)
-    (C : Finset (Fin n)) (Z : QEnvironment n In Out AdvQ AdvR kE wZ) (κ : ℕ) (z : List Bool)
+    (C : Finset (Fin n)) (Z : QEnvironment n In Out AdvQ AdvR kE wZ LG QG) (κ : ℕ) (z : List Bool)
     (ρ : QInit (wZ κ) (b κ) Ref) :
     qexec π G (B.onWires fun κ => (finCongr (h κ)).toEmbedding) C Z κ z ρ =
       qexec π G B C Z κ z (QInit.reindex (castEquiv (congrArg (wZ κ + ·) (h κ)) Ref) ρ) := by
@@ -171,7 +171,7 @@ theorem QEmulatesWithin.refl_of (hPad : QexecPad) : QEmulatesWithin.Refl := by
   · intro C wZ Z pZ hZ κ z Ref _ _ ρ
     exact le_of_eq (by
       change Game.advantage _ _ = 0
-      rw [hPad π G A (fun _ => 0) C Z κ z ρ, Game.advantage_self])
+      rw [hPad π G A (fun _ => 0) C Z.lift κ z ρ, Game.advantage_self])
 
 /-- Transitivity, from relay invisibility `QexecOnWiresRefl`: the composed simulator runs the
 second simulator on wires realigned by `finCongr`, at the cost of one `relabel` layer. -/
@@ -184,12 +184,13 @@ theorem QEmulatesWithin.trans_of (hRefl : QexecOnWiresRefl) : QEmulatesWithin.Tr
   refine ⟨fun κ => m₁ κ + m₂ κ, S₃.onWires fun κ => (finCongr (hw κ)).toEmbedding,
     2 * pS₃ + 1, polyBounded_onWires hS₃ _, simPolyBound_two_mul_add_one (hS₂g.trans hS₃g), ?_⟩
   intro C wZ Z pZ hZ κ z Ref _ _ ρ
-  have hS : qexec π₃ G₃ (S₃.onWires fun κ => (finCongr (hw κ)).toEmbedding) C Z κ z
-      (ρ.padAdv (m₁ κ + m₂ κ)) = qexec π₃ G₃ S₃ C Z κ z ((ρ.padAdv (m₁ κ)).padAdv (m₂ κ)) := by
-    rw [qexec_onWires_finCongr hRefl π₃ G₃ hw S₃ C Z κ z, reindex_padAdv_add]
+  have hS : qexec π₃ G₃ (S₃.onWires fun κ => (finCongr (hw κ)).toEmbedding) C Z.lift κ z
+      (ρ.padAdv (m₁ κ + m₂ κ)) =
+        qexec π₃ G₃ S₃ C Z.lift κ z ((ρ.padAdv (m₁ κ)).padAdv (m₂ κ)) := by
+    rw [qexec_onWires_finCongr hRefl π₃ G₃ hw S₃ C Z.lift κ z, reindex_padAdv_add]
   change Game.advantage _ _ ≤ ε₁₂ pA pZ κ + ε₂₃ (g₁₂.comp (Polynomial.X + pA)) pZ κ
   rw [hS]
-  exact (Game.advantage_triangle _ (qexec π₂ G₂ S₂ C Z κ z (ρ.padAdv (m₁ κ))) _).trans
+  exact (Game.advantage_triangle _ (qexec π₂ G₂ S₂ C Z.lift κ z (ρ.padAdv (m₁ κ))) _).trans
     (add_le_add (hadv₁₂ C wZ Z pZ hZ κ z Ref ρ)
       ((hadv₂₃ C wZ Z pZ hZ κ z Ref (ρ.padAdv (m₁ κ))).trans
         (hmono _ _ pZ κ hS₂g.le_eval_comp)))

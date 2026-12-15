@@ -65,9 +65,10 @@ noncomputable def qadvantage (π : OpenProtocol Ih₁ n In Out NetQ₁ NetR₁)
     (G₂ : ℕ → QFunctionality Ih₂ LG₂ QG₂)
     (A : QAdversary n In Out NetQ₁ NetR₁ AdvQ AdvR kE wA LG₁ QG₁) (m : ℕ → ℕ)
     (S : QAdversary n In Out NetQ₂ NetR₂ AdvQ AdvR kE (fun κ => wA κ + m κ) LG₂ QG₂)
-    (C : Finset (Fin n)) (Z : QEnvironment n In Out AdvQ AdvR kE wZ) (κ : ℕ) (z : List Bool)
+    (C : Finset (Fin n)) (Z : QEnvironment n In Out AdvQ AdvR kE wZ emptyPort emptyPort)
+    (κ : ℕ) (z : List Bool)
     {Ref : Type} [Fintype Ref] [DecidableEq Ref] (ρ : QInit (wZ κ) (wA κ) Ref) : ℝ≥0 :=
-  Game.advantage (qexec π G₁ A C Z κ z ρ) (qexec φ G₂ S C Z κ z (ρ.padAdv (m κ)))
+  Game.advantage (qexec π G₁ A C Z.lift κ z ρ) (qexec φ G₂ S C Z.lift κ z (ρ.padAdv (m κ)))
 
 /-- Concrete quantum UC emulation, shaped like `EmulatesWithin`: for every budgeted quantum
 adversary there is a budgeted simulator with `m` extra wires such that for every corruption set,
@@ -86,7 +87,8 @@ def QEmulatesWithin (π : OpenProtocol Ih₁ n In Out NetQ₁ NetR₁)
     A.PolyBounded pA →
     ∃ (m : ℕ → ℕ) (S : QAdversary n In Out NetQ₂ NetR₂ AdvQ AdvR kE (fun κ => wA κ + m κ) LG₂ QG₂)
       (pS : Polynomial ℕ), S.PolyBounded pS ∧ SimPolyBound g pA pS ∧
-      ∀ (C : Finset (Fin n)) (wZ : ℕ → ℕ) (Z : QEnvironment n In Out AdvQ AdvR kE wZ)
+      ∀ (C : Finset (Fin n)) (wZ : ℕ → ℕ)
+        (Z : QEnvironment n In Out AdvQ AdvR kE wZ emptyPort emptyPort)
         (pZ : Polynomial ℕ), Z.PolyBounded pZ →
         ∀ (κ : ℕ) (z : List Bool) (Ref : Type) [Fintype Ref] [DecidableEq Ref]
           (ρ : QInit (wZ κ) (wA κ) Ref),
@@ -151,10 +153,11 @@ def QSimulatesBy (π : OpenProtocol Ih₁ n In Out NetQ₁ NetR₁)
       QAdversary n In Out NetQ₂ NetR₂ AdvQ AdvR kE (fun κ => wA κ + m A κ) LG₂ QG₂)
     (bound : ∀ {AdvQ AdvR : Type} {kE wA wZ : ℕ → ℕ},
       QAdversary n In Out NetQ₁ NetR₁ AdvQ AdvR kE wA LG₁ QG₁ →
-        QEnvironment n In Out AdvQ AdvR kE wZ → ℕ → ℝ) : Prop :=
+        QEnvironment n In Out AdvQ AdvR kE wZ emptyPort emptyPort → ℕ → ℝ) : Prop :=
   ∀ (AdvQ AdvR : Type) (kE wA : ℕ → ℕ)
     (A : QAdversary n In Out NetQ₁ NetR₁ AdvQ AdvR kE wA LG₁ QG₁) (C : Finset (Fin n))
-    (wZ : ℕ → ℕ) (Z : QEnvironment n In Out AdvQ AdvR kE wZ) (κ : ℕ) (z : List Bool)
+    (wZ : ℕ → ℕ) (Z : QEnvironment n In Out AdvQ AdvR kE wZ emptyPort emptyPort)
+    (κ : ℕ) (z : List Bool)
     (Ref : Type) [Fintype Ref] [DecidableEq Ref] (ρ : QInit (wZ κ) (wA κ) Ref),
     (qadvantage π G₁ φ G₂ A (m A) (sim A) C Z κ z ρ : ℝ) ≤ bound A Z κ
 
@@ -169,13 +172,14 @@ variable {π : OpenProtocol Ih₁ n In Out NetQ₁ NetR₁} {G₁ : ℕ → QFun
     QAdversary n In Out NetQ₂ NetR₂ AdvQ AdvR kE (fun κ => wA κ + m A κ) LG₂ QG₂}
   {bound bound' : ∀ {AdvQ AdvR : Type} {kE wA wZ : ℕ → ℕ},
     QAdversary n In Out NetQ₁ NetR₁ AdvQ AdvR kE wA LG₁ QG₁ →
-      QEnvironment n In Out AdvQ AdvR kE wZ → ℕ → ℝ}
+      QEnvironment n In Out AdvQ AdvR kE wZ emptyPort emptyPort → ℕ → ℝ}
 
 /-- A larger bound is still a bound. -/
 theorem QSimulatesBy.mono (h : QSimulatesBy π G₁ φ G₂ m sim bound)
     (hb : ∀ (AdvQ AdvR : Type) (kE wA wZ : ℕ → ℕ)
       (A : QAdversary n In Out NetQ₁ NetR₁ AdvQ AdvR kE wA LG₁ QG₁)
-      (Z : QEnvironment n In Out AdvQ AdvR kE wZ) (κ : ℕ), bound A Z κ ≤ bound' A Z κ) :
+      (Z : QEnvironment n In Out AdvQ AdvR kE wZ emptyPort emptyPort) (κ : ℕ),
+      bound A Z κ ≤ bound' A Z κ) :
     QSimulatesBy π G₁ φ G₂ m sim bound' :=
   fun AdvQ AdvR kE wA A C wZ Z κ z Ref _ _ ρ =>
     (h AdvQ AdvR kE wA A C wZ Z κ z Ref ρ).trans (hb AdvQ AdvR kE wA wZ A Z κ)
@@ -190,7 +194,7 @@ theorem QSimulatesBy.qemulatesWithin {g : Polynomial ℕ}
       A.PolyBounded pA → ∃ pS : Polynomial ℕ, (sim A).PolyBounded pS ∧ SimPolyBound g pA pS)
     (hbound : ∀ (AdvQ AdvR : Type) (kE wA wZ : ℕ → ℕ)
       (A : QAdversary n In Out NetQ₁ NetR₁ AdvQ AdvR kE wA LG₁ QG₁)
-      (Z : QEnvironment n In Out AdvQ AdvR kE wZ) (pA pZ : Polynomial ℕ),
+      (Z : QEnvironment n In Out AdvQ AdvR kE wZ emptyPort emptyPort) (pA pZ : Polynomial ℕ),
       A.PolyBounded pA → Z.PolyBounded pZ → ∀ κ, bound A Z κ ≤ ε pA pZ κ) :
     QEmulatesWithin π G₁ φ G₂ g ε := by
   intro AdvQ AdvR kE wA A pA hA

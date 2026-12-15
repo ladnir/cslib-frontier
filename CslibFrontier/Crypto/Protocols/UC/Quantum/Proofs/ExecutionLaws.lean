@@ -80,23 +80,33 @@ theorem simulate_hostCall_liftRightProgram {ιP ιN : Type} {P : ιP → Type} {
       ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, ih]
     rfl
 
+/-- SPIKE (global setup). A classical environment's call, made through `envCall` and lifted to the
+ports of an environment that may also call the setup. -/
+abbrev genvCall {W : Type} (q : (Fin n × In) ⊕ AdvQ) :
+    ProbOracleComp (qexecSpec n In Out AdvQ AdvR W (Fin 0) LG QG)
+      (execSpec n In Out AdvQ AdvR q) :=
+  ProbOracleComp.simulate envLift (envCall q)
+
 variable (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR) (κ : ℕ) (C : Finset (Fin n))
   {wA wZ : ℕ → ℕ}
 
-/-- One call of a classical environment, made through `envCall`, is answered by the machine in
-front of a classical adversary as by the classical adversary lifted past the quantum ports. -/
+/-- One call of a classical environment, made through `envCall` (SPIKE: and lifted by `envLift`),
+is answered by the machine in front of a classical adversary as by the classical adversary lifted
+past the quantum ports. -/
 theorem front_runFrom_envCall (q : (Fin n × In) ⊕ AdvQ) (sA : (A κ C).State) :
     (front (P := partySpec n In Out) (WZ := Fin (wZ κ))
         ((ExecAdversary.toQ (kE := fun _ => 0) (wA := wA) (LG := LG) (QG := QG) A) κ C)).runFrom
-        (envCall q) sA =
+        (genvCall (LG := LG) (QG := QG) q) sA =
       Machine.liftRightProgram (QPorts (Fin (wZ κ) ⊕ Fin (wA κ)) LG QG)
         (((liftAdversary (In := In) (Out := Out) (A κ C)).handle q).run sA) := by
   rcases q with p | a
-  · refine (Machine.runFrom_query (front (P := partySpec n In Out) (WZ := Fin (wZ κ))
+  · simp only [genvCall, envCall, ProbOracleComp.simulate_query, envLift]
+    refine (Machine.runFrom_query (front (P := partySpec n In Out) (WZ := Fin (wZ κ))
       ((ExecAdversary.toQ (kE := fun _ => 0) (wA := wA) (LG := LG) (QG := QG) A) κ C)) _ sA).trans
       ?_
     rfl
-  · refine (Machine.runFrom_query (front (P := partySpec n In Out) (WZ := Fin (wZ κ))
+  · simp only [genvCall, envCall, ProbOracleComp.simulate_query, envLift]
+    refine (Machine.runFrom_query (front (P := partySpec n In Out) (WZ := Fin (wZ κ))
       ((ExecAdversary.toQ (kE := fun _ => 0) (wA := wA) (LG := LG) (QG := QG) A) κ C)) _ sA).trans
       ?_
     exact simulate_hostCall_liftRightProgram _ (((A κ C).handle a).run sA)
@@ -107,7 +117,7 @@ theorem front_runFrom_simulate (Zp : ProbOracleComp (execSpec n In Out AdvQ AdvR
     (sA : (A κ C).State) :
     (front (P := partySpec n In Out) (WZ := Fin (wZ κ))
         ((ExecAdversary.toQ (kE := fun _ => 0) (wA := wA) (LG := LG) (QG := QG) A) κ C)).runFrom
-        (ProbOracleComp.simulate envCall Zp) sA =
+        (ProbOracleComp.simulate (genvCall (LG := LG) (QG := QG)) Zp) sA =
       Machine.liftRightProgram (QPorts (Fin (wZ κ) ⊕ Fin (wA κ)) LG QG)
         ((liftAdversary (In := In) (Out := Out) (A κ C)).runFrom Zp sA) := by
   induction Zp using ProbOracleComp.induction generalizing sA with
@@ -131,7 +141,7 @@ theorem world_runFrom_simulate (π : OpenProtocol Ih n In Out NetQ NetR)
     (G : ℕ → QFunctionality Ih LG QG) (Zp : ProbOracleComp (execSpec n In Out AdvQ AdvR) α)
     (s : (world π G (ExecAdversary.toQ (kE := fun _ => 0) (wA := wA) A) C (wZ κ) κ).State) :
     (world π G (ExecAdversary.toQ (kE := fun _ => 0) (wA := wA) A) C (wZ κ) κ).runFrom
-        (ProbOracleComp.simulate envCall Zp) s =
+        (ProbOracleComp.simulate (genvCall (LG := LG) (QG := QG)) Zp) s =
       ProbOracleComp.sample (Machine.closeProgram
         (((liftAdversary (A κ C)).comp ((corruptRouter C (π κ C)).comp (G κ).classical)).runFrom
           Zp s)) := by
@@ -150,7 +160,7 @@ the protocol closed by the hybrid's classical port. -/
 theorem world_link_simulate (π : OpenProtocol Ih n In Out NetQ NetR)
     (G : ℕ → QFunctionality Ih LG QG) (Zp : ProbOracleComp (execSpec n In Out AdvQ AdvR) α) :
     (world π G (ExecAdversary.toQ (kE := fun _ => 0) (wA := wA) A) C (wZ κ) κ).link
-        (ProbOracleComp.simulate envCall Zp) =
+        (ProbOracleComp.simulate (genvCall (LG := LG) (QG := QG)) Zp) =
       ProbOracleComp.sample (Machine.closeProgram
         (((liftAdversary (A κ C)).comp ((corruptRouter C (π κ C)).comp (G κ).classical)).link
           Zp)) := by
@@ -185,10 +195,13 @@ theorem qexec_classical_hybrid : QexecClassicalHybrid := by
   intro n In Out NetQ NetR AdvQ AdvR ιh ιG Ih LG QG wZ wA Ref _ _ π G A C Z κ z ρ
   change (ProbOracleComp.runWith jointHandler
     ((world π G (ExecAdversary.toQ (kE := fun _ => 0) (wA := wA) A) C (wZ κ) κ).link
-      (ProbOracleComp.simulate envCall (Z κ z))) ρ).map Prod.fst =
+      (ProbOracleComp.simulate envLift (ProbOracleComp.simulate envCall (Z κ z)))) ρ).map
+        Prod.fst =
     ProbComp.eval (Machine.closeProgram (((liftAdversary (A κ C)).comp
       (corruptRouter C ((π κ C).comp (G κ).classical))).link (Z κ z)))
-  rw [world_link_simulate, ProbOracleComp.runWith_sample, PMF.map_comp,
+  rw [ProbOracleComp.simulate_simulate]
+  erw [world_link_simulate]
+  rw [ProbOracleComp.runWith_sample, PMF.map_comp,
     show corruptRouter C ((π κ C).comp (G κ).classical) =
       (corruptRouter C (π κ C)).comp (G κ).classical from corruptRouter_comp C _ _]
   exact PMF.map_id _

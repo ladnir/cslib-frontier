@@ -147,7 +147,7 @@ noncomputable abbrev holder :
           let _ ← ProbOracleComp.query (spec := AdvPorts) (.inl (.inl swapOp))
           pure (false, s) }
 
-abbrev EnvPorts := qexecSpec 1 Unit Unit Cmd Bool (Fin 1) (Fin 1)
+abbrev EnvPorts := qexecSpec 1 Unit Unit Cmd Bool (Fin 1) (Fin 1) (fun _ : Empty => Empty) OracleSpec.empty
 
 /-- The environment lends its only wire on every activation. -/
 def lend : Fin 1 ↪ Fin 1 := Function.Embedding.refl _
@@ -161,22 +161,24 @@ noncomputable abbrev hadZ : QOp (Fin 1) := ⟨1, Function.Embedding.refl _, .uni
 /-- Lend the wire, read the own wire (now empty), let the adversary read the qubit, take it back,
 read it, and report `f` of the three readouts. -/
 def transferEnv (f : Bool → Bool → Bool → Bool) :
-    QEnvironment 1 Unit Unit Cmd Bool (fun _ => 1) (fun _ => 1) := fun _ _ => do
+    QEnvironment 1 Unit Unit Cmd Bool (fun _ => 1) (fun _ => 1) (fun _ : Empty => Empty) OracleSpec.empty :=
+      fun _ _ => do
   let _ ← ProbOracleComp.query (spec := EnvPorts) (.inr (.inr ⟨.take, lend⟩))
-  let z₁ ← ProbOracleComp.query (spec := EnvPorts) (.inl readZ)
+  let z₁ ← ProbOracleComp.query (spec := EnvPorts) (.inl (.inl readZ))
   let a ← ProbOracleComp.query (spec := EnvPorts) (.inr (.inr ⟨.peek, lend⟩))
   let _ ← ProbOracleComp.query (spec := EnvPorts) (.inr (.inr ⟨.give, lend⟩))
-  let z₂ ← ProbOracleComp.query (spec := EnvPorts) (.inl readZ)
+  let z₂ ← ProbOracleComp.query (spec := EnvPorts) (.inl (.inl readZ))
   pure (f (z₁ 0) a (z₂ 0))
 
 /-- Hadamard, a round trip through the adversary, Hadamard, and a readout. -/
 noncomputable def roundTripEnv :
-    QEnvironment 1 Unit Unit Cmd Bool (fun _ => 1) (fun _ => 1) := fun _ _ => do
-  let _ ← ProbOracleComp.query (spec := EnvPorts) (.inl hadZ)
+    QEnvironment 1 Unit Unit Cmd Bool (fun _ => 1) (fun _ => 1) (fun _ : Empty => Empty) OracleSpec.empty :=
+      fun _ _ => do
+  let _ ← ProbOracleComp.query (spec := EnvPorts) (.inl (.inl hadZ))
   let _ ← ProbOracleComp.query (spec := EnvPorts) (.inr (.inr ⟨.take, lend⟩))
   let _ ← ProbOracleComp.query (spec := EnvPorts) (.inr (.inr ⟨.give, lend⟩))
-  let _ ← ProbOracleComp.query (spec := EnvPorts) (.inl hadZ)
-  let z ← ProbOracleComp.query (spec := EnvPorts) (.inl readZ)
+  let _ ← ProbOracleComp.query (spec := EnvPorts) (.inl (.inl hadZ))
+  let z ← ProbOracleComp.query (spec := EnvPorts) (.inl (.inl readZ))
   pure (z 0)
 
 noncomputable abbrev TransferWorld (κ : ℕ) := world echo noHybrid holder ∅ 1 κ
@@ -194,13 +196,13 @@ abbrev envWire : Fin 1 ↪ Fin 1 ⊕ Fin 1 := (Function.Embedding.refl _).trans 
 abbrev advWire : Fin 1 ↪ Fin 1 ⊕ Fin 1 := Function.Embedding.inl.trans (resolve lend)
 
 theorem step_read (κ : ℕ) (s : (TransferWorld κ).State) :
-    ((TransferWorld κ).handle (.inl readZ)).run s =
+    ((TransferWorld κ).handle (.inl (.inl readZ))).run s =
       (fun r => (r, s)) <$> ProbOracleComp.query (spec := QDevice (Fin 1 ⊕ Fin 1))
         ⟨1, envWire, .measure⟩ := by
   rfl
 
 theorem step_had (κ : ℕ) (s : (TransferWorld κ).State) :
-    ((TransferWorld κ).handle (.inl hadZ)).run s =
+    ((TransferWorld κ).handle (.inl (.inl hadZ))).run s =
       (fun r => (r, s)) <$> ProbOracleComp.query (spec := QDevice (Fin 1 ⊕ Fin 1))
         ⟨1, envWire, .unitary Gate.hadamard⟩ := by
   rfl

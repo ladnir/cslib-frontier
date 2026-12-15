@@ -297,7 +297,8 @@ variable {OA OS LE WZ AQ AR : Type}
 
 /-- `front` commutes with running the adversary on the wires `ι`. -/
 theorem front_onWires_handle (A : Machine (QPorts (OA ⊕ LE) LG QG ⊕ₒ N) (netSpec AQ AR))
-    (ι : OA ↪ OS) (q : QOp WZ ⊕ (ιP ⊕ (Σ _ : AQ, LE ↪ WZ))) (sA : A.State) :
+    (ι : OA ↪ OS) (q : (QOp WZ ⊕ (Σ g, LG g ↪ WZ)) ⊕ (ιP ⊕ (Σ _ : AQ, LE ↪ WZ)))
+    (sA : A.State) :
     ((front (P := P) (WZ := WZ) (A.comp (relabel (J := N)
         (Function.Embedding.sumMap ι (Function.Embedding.refl LE))))).handle q).run
         (sA, PUnit.unit) =
@@ -306,8 +307,10 @@ theorem front_onWires_handle (A : Machine (QPorts (OA ⊕ LE) LG QG ⊕ₒ N) (n
           (portMap (L := LG) (Q := QG) (J := P ⊕ₒ N)
             (Function.Embedding.sumMap (Function.Embedding.refl WZ) ι))
           (((front (P := P) (WZ := WZ) A).handle q).run sA) := by
-  rcases q with op | p | ⟨aq, e⟩
+  rcases q with (op | ⟨g, e⟩) | p | ⟨aq, e⟩
   · rfl
+  · -- SPIKE: the environment's call of the setup's port never reaches the adversary.
+    rfl
   · rfl
   · change ProbOracleComp.simulate (hostCall (P := P) (resolve e))
         (Equiv.prodAssoc _ _ _ <$> (relabel (L := LG) (Q := QG) (J := N)
@@ -441,7 +444,7 @@ block. -/
 theorem world_onWires_link (π : OpenProtocol Ih n In Out NetQ NetR)
     (G : ℕ → QFunctionality Ih LG QG) (A : QAdversary n In Out NetQ NetR AdvQ AdvR kE wA LG QG)
     {wS : ℕ → ℕ} (ι : ∀ κ, Fin (wA κ) ↪ Fin (wS κ)) (C : Finset (Fin n)) (wZ κ : ℕ) {β : Type}
-    (Z : ProbOracleComp (qexecSpec n In Out AdvQ AdvR (Fin wZ) (Fin (kE κ))) β) :
+    (Z : ProbOracleComp (qexecSpec n In Out AdvQ AdvR (Fin wZ) (Fin (kE κ)) LG QG) β) :
     (world π G (A.onWires ι) C wZ κ).link Z =
       relabelDevice (Function.Embedding.sumMap (Function.Embedding.refl (Fin wZ)) (ι κ))
         ((world π G A C wZ κ).link Z) :=
@@ -735,7 +738,7 @@ variable {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type} {ιh ιG : Type} {Ih : ι
 theorem EmbeddingLaws.qexec_congr_reference (h₂ : RunWithReference)
     (π : OpenProtocol Ih n In Out NetQ NetR) (G : ℕ → QFunctionality Ih LG QG)
     (A : QAdversary n In Out NetQ NetR AdvQ AdvR kE wA LG QG) (C : Finset (Fin n))
-    (Z : QEnvironment n In Out AdvQ AdvR kE wZ) (κ : ℕ) (z : List Bool)
+    (Z : QEnvironment n In Out AdvQ AdvR kE wZ LG QG) (κ : ℕ) (z : List Bool)
     {R₁ R₂ : Type} [Fintype R₁] [DecidableEq R₁] [Fintype R₂] [DecidableEq R₂]
     (ρ₁ : QInit (wZ κ) (wA κ) R₁) (ρ₂ : QInit (wZ κ) (wA κ) R₂)
     (h : partialTraceRight ρ₁.density = partialTraceRight ρ₂.density) :

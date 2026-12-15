@@ -113,13 +113,14 @@ noncomputable abbrev phaseAdv :
           let b ← ProbOracleComp.query (spec := AdvPorts) (.inl (.inl mOp))
           pure (b 0, s) }
 
-abbrev EnvPorts := qexecSpec 1 Unit Unit Cmd Bool (Fin 0) (Fin 0)
+abbrev EnvPorts := qexecSpec 1 Unit Unit Cmd Bool (Fin 0) (Fin 0) (fun _ : Empty => Empty) OracleSpec.empty
 
 /-- The environment has no wires and lends none. -/
 def lend : Fin 0 ↪ Fin 0 := Function.Embedding.refl _
 
 /-- Hadamard, an honest party call, a classical activation, then Hadamard and readout. -/
-def phaseEnv : QEnvironment 1 Unit Unit Cmd Bool (fun _ => 0) (fun _ => 0) := fun _ _ => do
+def phaseEnv : QEnvironment 1 Unit Unit Cmd Bool (fun _ => 0) (fun _ => 0)
+    (fun _ : Empty => Empty) OracleSpec.empty := fun _ _ => do
   let _ ← ProbOracleComp.query (spec := EnvPorts) (.inr (.inr ⟨.hadamard, lend⟩))
   let _ ← ProbOracleComp.query (spec := EnvPorts) (.inr (.inl (0, ())))
   let _ ← ProbOracleComp.query (spec := EnvPorts) (.inr (.inr ⟨.ping, lend⟩))

@@ -160,7 +160,8 @@ noncomputable abbrev querier :
       let v ← ProbOracleComp.query (spec := AdvPorts) (.inl (.inl ⟨1, wire₁, .measure⟩))
       pure (v 0, s) }
 
-abbrev EnvPorts := qexecSpec 1 Bool Bool Bool Bool (Fin 0) (Fin 0)
+abbrev EnvPorts := qexecSpec 1 Bool Bool Bool Bool (Fin 0) (Fin 0) (fun _ : Unit => Fin 2)
+  (fun _ : Unit => Unit)
 
 /-- The environment has no wires and lends none. -/
 def lend : Fin 0 ↪ Fin 0 := Function.Embedding.refl _
@@ -168,7 +169,8 @@ def lend : Fin 0 ↪ Fin 0 := Function.Embedding.refl _
 /-- Ask the honest party for the entry at `a`, then the adversary, and report `f` of the two
 answers. -/
 def lookupEnv (a : Bool) (f : Bool → Bool → Bool) :
-    QEnvironment 1 Bool Bool Bool Bool (fun _ => 0) (fun _ => 0) := fun _ _ => do
+    QEnvironment 1 Bool Bool Bool Bool (fun _ => 0) (fun _ => 0) (fun _ : Unit => Fin 2)
+      (fun _ : Unit => Unit) := fun _ _ => do
   let v ← ProbOracleComp.query (spec := EnvPorts) (.inr (.inl (0, a)))
   let w ← ProbOracleComp.query (spec := EnvPorts) (.inr (.inr ⟨a, lend⟩))
   pure (f (v.getD false) w)
@@ -359,12 +361,13 @@ noncomputable abbrev simulator (p : Bool) :
       (fun _ : Empty => Empty) OracleSpec.empty :=
   asker.withShim fun _ _ => programmer p
 
-abbrev SimEnvPorts := qexecSpec 1 Bool Bool Cmd Bool (Fin 0) (Fin 0)
+abbrev SimEnvPorts := qexecSpec 1 Bool Bool Cmd Bool (Fin 0) (Fin 0) (fun _ : Empty => Empty) OracleSpec.empty
 
 /-- Query the oracle at `a` through the adversary, let it make a network call, query `a` again,
 and report `f` of the two answers. -/
 def programEnv (a : Bool) (f : Bool → Bool → Bool) :
-    QEnvironment 1 Bool Bool Cmd Bool (fun _ => 0) (fun _ => 0) := fun _ _ => do
+    QEnvironment 1 Bool Bool Cmd Bool (fun _ => 0) (fun _ => 0) (fun _ : Empty => Empty) OracleSpec.empty :=
+      fun _ _ => do
   let w₁ ← ProbOracleComp.query (spec := SimEnvPorts) (.inr (.inr ⟨.ask a, lend⟩))
   let _ ← ProbOracleComp.query (spec := SimEnvPorts) (.inr (.inr ⟨.ping, lend⟩))
   let w₂ ← ProbOracleComp.query (spec := SimEnvPorts) (.inr (.inr ⟨.ask a, lend⟩))

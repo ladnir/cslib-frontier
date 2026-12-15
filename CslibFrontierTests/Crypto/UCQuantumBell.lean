@@ -96,7 +96,8 @@ abbrev reader :
       let b ← ProbOracleComp.query (spec := AdvPorts) (.inl (.inl readLent))
       pure (b 0, s) }
 
-abbrev EnvPorts := qexecSpec 1 Unit Unit Unit Bool (Fin 2) (Fin 1)
+abbrev EnvPorts := qexecSpec 1 Unit Unit Unit Bool (Fin 2) (Fin 1) (fun _ : Empty => Empty)
+  OracleSpec.empty
 
 /-- The environment's first wire. -/
 def first : Fin 1 ↪ Fin 2 := ⟨fun _ => 0, fun _ _ _ => Subsingleton.elim _ _⟩
@@ -116,11 +117,12 @@ abbrev readFirst : QOp (Fin 2) := ⟨1, first, .measure⟩
 /-- Prepare a Bell pair, lend its second half to the adversary, read the first half, and report `f`
 of the environment's bit and the adversary's bit. -/
 noncomputable def bellEnv (f : Bool → Bool → Bool) :
-    QEnvironment 1 Unit Unit Unit Bool (fun _ => 1) (fun _ => 2) := fun _ _ => do
-  let _ ← ProbOracleComp.query (spec := EnvPorts) (.inl hadFirst)
-  let _ ← ProbOracleComp.query (spec := EnvPorts) (.inl cnotOp)
+    QEnvironment 1 Unit Unit Unit Bool (fun _ => 1) (fun _ => 2) (fun _ : Empty => Empty)
+      OracleSpec.empty := fun _ _ => do
+  let _ ← ProbOracleComp.query (spec := EnvPorts) (.inl (.inl hadFirst))
+  let _ ← ProbOracleComp.query (spec := EnvPorts) (.inl (.inl cnotOp))
   let a ← ProbOracleComp.query (spec := EnvPorts) (.inr (.inr ⟨(), second⟩))
-  let z ← ProbOracleComp.query (spec := EnvPorts) (.inl readFirst)
+  let z ← ProbOracleComp.query (spec := EnvPorts) (.inl (.inl readFirst))
   pure (f (z 0) a)
 
 /-! ### Running the world -/
@@ -131,19 +133,19 @@ abbrev BellWorld (κ : ℕ) := world echo noHybrid reader ∅ 2 κ
 def worldState (κ : ℕ) : (BellWorld κ).State := ((), (), PUnit.unit)
 
 theorem step_had (κ : ℕ) (s : (BellWorld κ).State) :
-    ((BellWorld κ).handle (.inl hadFirst)).run s =
+    ((BellWorld κ).handle (.inl (.inl hadFirst))).run s =
       (fun r => (r, s)) <$> ProbOracleComp.query (spec := QDevice (Fin 2 ⊕ Fin 0))
         ⟨1, first.trans Function.Embedding.inl, .unitary Gate.hadamard⟩ := by
   rfl
 
 theorem step_cnot (κ : ℕ) (s : (BellWorld κ).State) :
-    ((BellWorld κ).handle (.inl cnotOp)).run s =
+    ((BellWorld κ).handle (.inl (.inl cnotOp))).run s =
       (fun r => (r, s)) <$> ProbOracleComp.query (spec := QDevice (Fin 2 ⊕ Fin 0))
         ⟨2, (Function.Embedding.refl _).trans Function.Embedding.inl, .unitary Gate.cnot⟩ := by
   rfl
 
 theorem step_read (κ : ℕ) (s : (BellWorld κ).State) :
-    ((BellWorld κ).handle (.inl readFirst)).run s =
+    ((BellWorld κ).handle (.inl (.inl readFirst))).run s =
       (fun r => (r, s)) <$> ProbOracleComp.query (spec := QDevice (Fin 2 ⊕ Fin 0))
         ⟨1, first.trans Function.Embedding.inl, .measure⟩ := by
   rfl

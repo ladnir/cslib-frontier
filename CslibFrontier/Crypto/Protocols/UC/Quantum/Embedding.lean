@@ -142,7 +142,7 @@ def QexecOnWires : Prop :=
     (π : OpenProtocol Ih n In Out NetQ NetR) (G : ℕ → QFunctionality Ih LG QG)
     (A : QAdversary n In Out NetQ NetR AdvQ AdvR kE wA LG QG)
     (ι : ∀ κ, Fin (wA κ) ↪ Fin (wS κ)) (C : Finset (Fin n))
-    (Z : QEnvironment n In Out AdvQ AdvR kE wZ) (κ : ℕ) (z : List Bool)
+    (Z : QEnvironment n In Out AdvQ AdvR kE wZ LG QG) (κ : ℕ) (z : List Bool)
     (ρ : QInit (wZ κ) (wS κ) Ref),
     qexec π G (A.onWires ι) C Z κ z ρ = qexec π G A C Z κ z (ρ.restrictAdv (ι κ))
 
@@ -153,7 +153,7 @@ def QexecPad : Prop :=
     {LG QG : ιG → Type} {kE wA wZ : ℕ → ℕ} {Ref : Type} [Fintype Ref] [DecidableEq Ref]
     (π : OpenProtocol Ih n In Out NetQ NetR) (G : ℕ → QFunctionality Ih LG QG)
     (A : QAdversary n In Out NetQ NetR AdvQ AdvR kE wA LG QG) (m : ℕ → ℕ) (C : Finset (Fin n))
-    (Z : QEnvironment n In Out AdvQ AdvR kE wZ) (κ : ℕ) (z : List Bool)
+    (Z : QEnvironment n In Out AdvQ AdvR kE wZ LG QG) (κ : ℕ) (z : List Bool)
     (ρ : QInit (wZ κ) (wA κ) Ref),
     qexec π G (A.pad m) C Z κ z (ρ.padAdv (m κ)) = qexec π G A C Z κ z ρ
 
@@ -164,7 +164,7 @@ def QexecOnWiresRefl : Prop :=
     {LG QG : ιG → Type} {kE wA wZ : ℕ → ℕ} {Ref : Type} [Fintype Ref] [DecidableEq Ref]
     (π : OpenProtocol Ih n In Out NetQ NetR) (G : ℕ → QFunctionality Ih LG QG)
     (A : QAdversary n In Out NetQ NetR AdvQ AdvR kE wA LG QG) (C : Finset (Fin n))
-    (Z : QEnvironment n In Out AdvQ AdvR kE wZ) (κ : ℕ) (z : List Bool)
+    (Z : QEnvironment n In Out AdvQ AdvR kE wZ LG QG) (κ : ℕ) (z : List Bool)
     (ρ : QInit (wZ κ) (wA κ) Ref),
     qexec π G (A.onWires fun κ => Function.Embedding.refl (Fin (wA κ))) C Z κ z ρ =
       qexec π G A C Z κ z ρ
@@ -177,7 +177,7 @@ def QexecOnWiresTrans : Prop :=
     (π : OpenProtocol Ih n In Out NetQ NetR) (G : ℕ → QFunctionality Ih LG QG)
     (A : QAdversary n In Out NetQ NetR AdvQ AdvR kE wA LG QG)
     (ι : ∀ κ, Fin (wA κ) ↪ Fin (wS κ)) (ι' : ∀ κ, Fin (wS κ) ↪ Fin (wT κ))
-    (C : Finset (Fin n)) (Z : QEnvironment n In Out AdvQ AdvR kE wZ) (κ : ℕ) (z : List Bool)
+    (C : Finset (Fin n)) (Z : QEnvironment n In Out AdvQ AdvR kE wZ LG QG) (κ : ℕ) (z : List Bool)
     (ρ : QInit (wZ κ) (wT κ) Ref),
     qexec π G ((A.onWires ι).onWires ι') C Z κ z ρ =
       qexec π G (A.onWires fun κ => (ι κ).trans (ι' κ)) C Z κ z ρ

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Attach
-import CslibFrontier.Crypto.Protocols.UC.Quantum.DummyAdversary
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.DummyAdversary
 
 /-!
 # Dummy adversary for an authenticated shared setup
@@ -95,7 +95,8 @@ end Absorb
       (netSpec (RoutedNetQ n In NQ) (RoutedNetR Out NR) ⊕ₒ Inside (access D owner C) B))
       (.inr ⟨.inl q, Function.Embedding.inr⟩)) }
 
-private theorem outer_dummy (κ : ℕ) (C : Finset (Fin n)) :
+/-- Stamping the dummy gives the forwarder on the entire authenticated interface. -/
+theorem outer_dummy (κ : ℕ) (C : Finset (Fin n)) :
     outer (dummy D owner LG B LP LN (Out := Out) (NR := NR)) C κ =
       QMachine.forward (Sum.elim (Sum.elim (LP κ) (Sum.elim (LP κ) (LN κ))) (Stamped I (LG κ)))
         (execSpec n In Out (RoutedNetQ n In NQ) (RoutedNetR Out NR) ⊕ₒ Stamped I B) := by
@@ -170,6 +171,31 @@ theorem exec_compSim [∀ κ, Wires (O κ)]
   refine (QMachine.run_comp_assoc _ _ _ _ _).trans ?_
   refine (QMachine.run_comp_assoc (outer A C κ) (outer S C κ) J _ _).trans ?_
   exact (QMachine.run_comp _ _ _ _).trans
+    (QMachine.run_comp_assoc (outer S C κ) (front φ C κ) (G κ) _ _).symm
+
+/-- Attaching the forwarding adversary preserves the core simulator's execution. -/
+theorem exec_compSim_dummy [∀ κ, Wires (O κ)]
+    (G : QGlobalSetup (fun κ => Stamped I (LG κ)) (Stamped I B))
+    (φ : QGlobalProtocol n In Out IQ IR (fun κ => Inside D (LG κ)) (Inside D B) O LP LI)
+    (C : Finset (Fin n))
+    (Z : QGlobalEnvironment n In Out (RoutedNetQ n In NQ) (RoutedNetR Out NR)
+      (fun κ => Inside (outside D owner C) (LG κ)) (Inside (outside D owner C) B)
+      LP (fun κ => Sum.elim (LP κ) (LN κ))) (κ : ℕ) (z : List Bool) :
+    exec G φ (compSim (dummy D owner LG B LP LN) S) C Z κ z = exec G φ S C Z κ z := by
+  let Y := bindEnv (LG := LG) (B := B) (outside D owner C) Z
+  let A := dummy D owner LG B LP LN (Out := Out) (NR := NR)
+  change (((outer (compSim A S) C κ).comp (front φ C κ)).comp (G κ)).run (Y κ z) (Y.init κ z) = _
+  have hf : outer (compSim A S) C κ = (outer A C κ).comp (outer S C κ) := by
+    unfold outer
+    rw [routeAccess_compSim]
+    exact QMachine.gLiftAdversary_comp ((routeAccess A) κ C) ((routeAccess S) κ C)
+  rw [hf]
+  let J := (front φ C κ).comp (G κ)
+  refine (QMachine.run_comp_assoc _ _ _ _ _).trans ?_
+  refine (QMachine.run_comp_assoc (outer A C κ) (outer S C κ) J _ _).trans ?_
+  unfold A
+  rw [outer_dummy]
+  exact (QMachine.forward_run _ _ _).trans
     (QMachine.run_comp_assoc (outer S C κ) (front φ C κ) (G κ) _ _).symm
 
 end Attach

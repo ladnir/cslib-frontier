@@ -14416,6 +14416,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.CarrySave.PolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Muroga
 public import CslibFrontier.Foundations.Probability.Gaussian.SuccessiveMinimum
 public import CslibFrontier.Foundations.Combinatorics.Expander.HittingProduct
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Reply
 public import CslibFrontier.Computability.Interactive.Sequential
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.RpowAbsSum
 public import CslibFrontier.Crypto.Computational.LWE.Basic
@@ -15131,6 +15132,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Computability.Circuit.Boolean.Lupanov.FormulaSynthesis
 public import CslibFrontier.Foundations.Geometry.CAT0.Quadrilateral
 public import CslibFrontier.Computability.Distributed.Byzantine.DolevReischuk
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.PassRight
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Basic
 public import CslibFrontier.Logics.FirstOrder.Raw.Graph
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledDegreePiece

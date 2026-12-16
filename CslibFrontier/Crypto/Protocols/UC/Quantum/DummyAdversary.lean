@@ -7,6 +7,7 @@ Authors: Peter Rindal
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.MachineEquivalence
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Execution
 import CslibFrontier.Crypto.Protocols.UC.Quantum.Parallel
 
@@ -51,7 +52,8 @@ private theorem QMachine.forward_liftRight {ι ι' : Type} (L S : ι → Type) (
       ProbOracleComp.simulate_query, liftImports]
     rfl
 
-private theorem QMachine.forward_run {ι O : Type} {L S : ι → Type} [Wires O]
+/-- A forwarder on the entire interface preserves the closed run with any reference state. -/
+theorem QMachine.forward_run {ι O : Type} {L S : ι → Type} [Wires O]
     (P : QMachine O (fun _ : Empty => Empty) OracleSpec.empty L S) :
     RunEq ((forward L S).comp P) P := by
   let e : Empty ⊕ O ≃ O := Equiv.emptySum Empty O

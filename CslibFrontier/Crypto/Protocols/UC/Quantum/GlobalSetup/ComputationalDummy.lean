@@ -93,15 +93,4 @@ theorem EmulatesOn.of_dummy
   intro A ha
   exact ⟨compSim D A, child.of_dummy (hsim A ha) (habsorb A ha) (hcarry A ha)⟩
 
-/-- For the unrestricted target profile, carrying the original test is automatic.
-The two remaining obligations are uniform QPT for the attachment and admission of
-the absorbed tester by the dummy profile. -/
-theorem EmulatesOn.of_dummy_all {v : RoutedPort B N'}
-    (child : Witness G pDum tDum (X.onDummy w) (F.onDummy w) (dummyAdversary w) D)
-    (hsim : ∀ A, p.Eligible A → (Profile.all v).Eligible (compSim D A))
-    (habsorb : ∀ A, p.Eligible A → ∀ C Z, p.Tests A C Z →
-      pDum.Tests (dummyAdversary w) C (absorbAdversary w C A Z)) :
-    EmulatesOn G p (Profile.all v) X F :=
-  .of_dummy child hsim habsorb fun _ _ _ _ hz _ => ⟨hz.1, trivial⟩
-
 end Cslib.Crypto.Protocols.UC.Quantum.Computational.Global

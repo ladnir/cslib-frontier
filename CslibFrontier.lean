@@ -5182,6 +5182,7 @@ public import CslibFrontier.Computability.Complexity.Fagin.Converse
 public import CslibFrontier.Foundations.Analysis.ODE.SingleInputGain
 public import CslibFrontier.DataStructure.AdjacencyList.Memory
 public import CslibFrontier.Computability.Distributed.AsyncByzantine.Bracha
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.AbsorbQPT
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Amplification.ParallelRepeat
 public import CslibFrontier.Foundations.Probability.InnerProductResampling
 public import CslibFrontier.Computability.WordRAM.StridedComparisonCount
@@ -5312,6 +5313,7 @@ public import CslibFrontier.Computability.Complexity.Problems.QuadraticGaussSum.
 public import CslibFrontier.Crypto.Computational.MLDSA.KeyOnly
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.RoutingAccounting
 public import CslibFrontier.Foundations.Data.BitString.AgreeExpect
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.DummyQPT
 public import CslibFrontier.Foundations.GroupTheory.SL2Basic
 public import CslibFrontier.Computability.Circuit.Boolean.NCCollapse
 public import CslibFrontier.Computability.Complexity.Classes.Time.QuantitativeReduction
@@ -7161,6 +7163,7 @@ public import CslibFrontier.Foundations.Data.Finset.CountSum
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.Schedule
 public import CslibFrontier.Foundations.LinearAlgebra.WittQuadratic.Basic
 public import CslibFrontier.Computability.MCSP.PermOBDDAndAffineSubspace.OBDDCanonicalize
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.AttachQPT
 public import CslibFrontier.Logics.Propositional.Frege.BoundedDepthCountTwo
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.Tabulation
 public import CslibFrontier.Foundations.Data.BitString.Sum

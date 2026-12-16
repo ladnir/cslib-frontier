@@ -69,7 +69,11 @@ theorem zeroExtend_pureDeviceState {a : ℕ} (b : ℕ) (ψ : EuclideanSpace ℂ 
     rw [densityConj_pureState, toEuclideanLin_embedMatrix_zeroIndex]
   · rfl
 
-private theorem wires_equiv_inl {A B : Type} [Wires A] [Wires B] (w : A) :
+theorem wires_equiv_inr {A B : Type} [Wires A] [Wires B] (o : B) :
+    Wires.equiv (W := A ⊕ B) (Sum.inr o) = Fin.natAdd (Wires.card A) (Wires.equiv o) :=
+  rfl
+
+theorem wires_equiv_inl {A B : Type} [Wires A] [Wires B] (w : A) :
     Wires.equiv (W := A ⊕ B) (Sum.inl w) = Fin.castAdd (Wires.card B) (Wires.equiv w) :=
   rfl
 

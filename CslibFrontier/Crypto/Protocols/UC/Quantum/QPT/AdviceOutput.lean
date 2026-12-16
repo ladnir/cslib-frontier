@@ -203,6 +203,19 @@ theorem IsQPT.withEmptyAdvice {Z : DepQEnvironmentOn L S} {iS : DepWordInterface
   refine ⟨own, hp, helem, fun k z m hm hw => ?_⟩
   rw [hz, padState_zero, QuantumAdvice.empty_extend]
 
+/-- Bound the advice on a particular placement. The placement is fixed before
+the auxiliary words and can be reused when another machine is linked. -/
+theorem exists_placed (Z : DepQEnvironmentOn L S) (own : ∀ k, WirePos (Z.Reg k))
+    (size : ℕ → ℕ) (hpoly : PolynomiallyBounded size)
+    (hsize : ∀ k v, own k v < size k) (z : ℕ → List Bool) :
+    ∃ a : QuantumAdvice, a.width = size ∧ ∀ k, a.Placed k (own k) (Z.init k (z k)) := by
+  let a : QuantumAdvice := ⟨size, hpoly, fun k =>
+    padState (own k) (size k) (hsize k) (Z.init k (z k))⟩
+  refine ⟨a, rfl, fun k m hm hw => ?_⟩
+  obtain ⟨b, rfl⟩ := Nat.exists_eq_add_of_le (show size k ≤ m from hw)
+  exact (zeroExtend_padState (own k) (size k) (hsize k) (Z.init k (z k)) b).symm.trans
+    (padState_val (size k) b (a.state k)).symm
+
 /-- For auxiliary words fixed independently of the sample, arbitrary initialization on
 polynomially bounded positions supplies one admissible advice family. The family need
 not be computable. The reader's code and the lowering's placement stay unchanged. -/
@@ -218,12 +231,8 @@ theorem exists_advice (Z : DepQEnvironmentOn L S) (iS : DepWordInterface S)
     ∃ advice : QuantumAdvice,
       ({ Z with init := fun k _ => Z.init k (z k) } : DepQEnvironmentOn L S).IsQPTWithAdvice
         iS lendS advice := by
-  let a : QuantumAdvice := ⟨size, hpoly, fun k =>
-    padState (own k) (size k) (hsize k) (Z.init k (z k))⟩
-  refine ⟨a, own, hp, helem, fun k _ m hm hw => ?_⟩
-  obtain ⟨b, rfl⟩ := Nat.exists_eq_add_of_le (show size k ≤ m from hw)
-  exact (zeroExtend_padState (own k) (size k) (hsize k) (Z.init k (z k)) b).symm.trans
-    (padState_val (size k) b (a.state k)).symm
+  obtain ⟨a, _, h⟩ := Z.exists_placed own size hpoly hsize z
+  exact ⟨a, own, hp, helem, fun k _ => h k⟩
 
 end DepQEnvironmentOn
 

@@ -2916,6 +2916,7 @@ public import CslibFrontier.Foundations.Data.Nat.Prime
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT
 public import CslibFrontier.GameTheory.LoadBalancing.GeneralBallsIntoBins
 public import CslibFrontier.Crypto.Primitives.IdealCipher.Compression
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Attach
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.CandidateReplay
 public import CslibFrontier.Crypto.Computational.QuantumSample
 public import CslibFrontier.Crypto.Protocols.Commitment.IdealPerm.Collision
@@ -3599,6 +3600,7 @@ public import CslibFrontier.Computability.Streaming.FrequencyMomentLowerBound
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeComposition
 public import CslibFrontier.Logics.Propositional.ExtendedFrege.CookReckhow
 public import CslibFrontier.Algorithms.WordRAM.RadixSort.Model
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Dummy
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.Verifier
 public import CslibFrontier.Computability.Complexity.AbiteboulVianu.Unordered.Quotient
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SubdivisionFaces

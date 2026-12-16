@@ -444,7 +444,7 @@ theorem measure_zeroExtend {a k : ℕ} (b : ℕ) (w : Fin k ↪ Fin a)
 variable {V P : Type} [Wires V] [Wires P]
 
 /-- The wires of `V`, inside `V ⊕ P`, are at the first positions. -/
-private theorem trans_inl_wiresEquiv {k : ℕ} (w : Fin k ↪ V) :
+theorem trans_inl_wiresEquiv {k : ℕ} (w : Fin k ↪ V) :
     (w.trans (Function.Embedding.inl (β := P))).trans (Wires.equiv (W := V ⊕ P)).toEmbedding =
       (w.trans (Wires.equiv (W := V)).toEmbedding).trans (Fin.castAddEmb (Wires.card P)) := by
   ext i

@@ -932,7 +932,7 @@ private theorem embedMatrix_mul {X Y Y' : Type} [Fintype Y] [DecidableEq Y] [Dec
 appending the fresh wires of `O₁ ⊕ O₂` at once, once the wires are moved along `Equiv.sumAssoc`.
 This is `zeroExtend (zeroExtend ρ a) b = zeroExtend ρ (a + b)` across `Nat.add_assoc`, in the form
 `runWith_closedHandler_wireMap_fst` consumes. -/
-private theorem relabelState_sumAssoc_zeroExtend {WZ O₁ O₂ : Type} [Wires WZ] [Wires O₁] [Wires O₂]
+theorem relabelState_sumAssoc_zeroExtend {WZ O₁ O₂ : Type} [Wires WZ] [Wires O₁] [Wires O₂]
     (ρ : DeviceState (Wires.card WZ) Ref Unit) :
     relabelState (Equiv.sumAssoc WZ O₁ O₂)
         (zeroExtend (zeroExtend ρ (Wires.card O₁)) (Wires.card O₂)) =

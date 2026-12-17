@@ -123,22 +123,20 @@ variable {n : ℕ} {O : ℕ → Type} {ιI ιS : ℕ → Type}
   {cardS : (κ : ℕ) → ιS κ → ℕ} {lendS : ∀ κ q, L κ q ≃ Fin (cardS κ q)}
   [∀ κ, Wires (O κ)] {Z : DepQEnvironmentOn L S}
 
-/-- Linking preserves strict QPT when the caller's reachable replies admit a
-polynomial-time cap. The cap must work for every device and imported oracle. -/
-theorem DepQEnvironmentOn.IsQPT.link_of_reachable
-    (hZ : Z.IsQPT iS lendS) (hM : QMachine.IsDepQPTFamily M iI iS lendI lendS)
+/-- The word controller for a linked execution uses the interleaved wire placement.
+This also applies when the caller starts with quantum advice. -/
+theorem DepQEnvironmentOn.isOraclePPTOn_qLowerWith_link_of_reachable
+    (ownZ : ∀ κ, WirePos (Z.Reg κ))
+    (hprog : IsOraclePPTOn (Operation := DeviceOperation ⊕ iS.Channel) encEnvParam encBool
+      (fun e : EnvParam => qLowerWith (iS.atParam e.secParam) (lendS e.secParam)
+        (ownZ e.secParam) e.replyBound (Z e.secParam e.aux)))
+    (cert : DepQPTCertificate M iI iS lendI lendS)
     (C : Finset (Fin n)) (hfit : Computational.DepReplyCap M iI iS lendI C Z) :
-    (Z.link M C).IsQPT iI lendI := by
+    IsOraclePPTOn (Operation := DeviceOperation ⊕ iI.Channel) encEnvParam encBool
+      (fun e : EnvParam => qLowerWith (iI.atParam e.secParam) (lendI e.secParam)
+        (WirePos.interleave (ownZ e.secParam) (cert.own e.secParam)) e.replyBound
+        ((Z.link M C) e.secParam e.aux)) := by
   obtain ⟨cap, hcap, hreach⟩ := hfit
-  obtain ⟨ownZ, hprog, helem, hzero⟩ := hZ
-  obtain ⟨cert⟩ := hM
-  refine ⟨fun κ => WirePos.interleave (ownZ κ) (cert.own κ), ?_,
-    fun κ z => queriesSatisfy_host_link _ _ _ (helem κ z) (cert.elementary κ C), ?zero⟩
-  case zero =>
-    intro κ z
-    change zeroExtend (Z.init κ z) (Wires.card (O κ)) = _
-    rw [hzero, zeroExtend_basis, zeroIndex_zeros]
-    rfl
   let param : EnvParam → PPTParam n := fun e => ⟨e.secParam, e.replyBound, C⟩
   let envParam : EnvParam → EnvParam := fun e => ⟨e.secParam, cap e, e.aux⟩
   have hparam : ComputableInPolyTime param encEnvParam (encPPTParam n) := by realize_ppt [param]
@@ -171,6 +169,23 @@ theorem DepQEnvironmentOn.IsQPT.link_of_reachable
       (Z e.secParam e.aux) oracle s0 s (hreach e _ State oracle s s0 hs0))
   rw [PMF.map_comp] at h
   exact h
+
+/-- Linking preserves strict QPT when the caller's reachable replies admit a
+polynomial-time cap. The cap must work for every device and imported oracle. -/
+theorem DepQEnvironmentOn.IsQPT.link_of_reachable
+    (hZ : Z.IsQPT iS lendS) (hM : QMachine.IsDepQPTFamily M iI iS lendI lendS)
+    (C : Finset (Fin n)) (hfit : Computational.DepReplyCap M iI iS lendI C Z) :
+    (Z.link M C).IsQPT iI lendI := by
+  obtain ⟨ownZ, hprog, helem, hzero⟩ := hZ
+  obtain ⟨cert⟩ := hM
+  refine ⟨fun κ => WirePos.interleave (ownZ κ) (cert.own κ),
+    Z.isOraclePPTOn_qLowerWith_link_of_reachable ownZ hprog cert C hfit,
+    fun κ z => queriesSatisfy_host_link _ _ _ (helem κ z) (cert.elementary κ C), ?zero⟩
+  case zero =>
+    intro κ z
+    change zeroExtend (Z.init κ z) (Wires.card (O κ)) = _
+    rw [hzero, zeroExtend_basis, zeroIndex_zeros]
+    rfl
 
 /-- A bound uniform in every activation also suffices to link growing ports. -/
 theorem DepQEnvironmentOn.IsQPT.link

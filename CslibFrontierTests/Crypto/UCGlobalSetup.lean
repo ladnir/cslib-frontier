@@ -42,7 +42,7 @@ Checked witnesses exercising `CslibFrontier.Crypto.Protocols.UC.GlobalSetup`:
 - External `module`-import strict-PPT witnesses for `UC.PPT.GlobalSetup` covering `coinSetup`,
   `coinReaderProto`, `xorWithCoin`, a stateful coin-probing `GlobalAdversary`, an auxiliary-input-
   reading `GlobalEnvironment`, `gAbsorbAdversary`, `gAbsorbHybrid`, `gDummyAdversary`, and
-  `GlobalExec`, plus corruption-boundary evaluation checks.
+  `GlobalExec`, plus corruption-boundary checks and a state-changing shared setup.
 -/
 
 public section
@@ -1597,6 +1597,66 @@ example (C : Finset (Fin 1)) :
       (GlobalAdversary.isPPT_gDummyAdversary 1 _ coinSetupInterface)
       (Machine.isReplyBounded_gDummyAdversary 1 _ coinSetupInterface)
       (auxXorCoinEnv_isPPT _) C
+
+/-- The first call returns false. Subsequent calls, including direct environment
+calls after a party activation, see the flag set by the first call. -/
+private def latch : GlobalSetup (netSpec Unit Bool) := fun _ => {
+  State := Bool
+  init := pure false
+  handle := fun _ s => pure (s, true) }
+
+private theorem latch_isPPT : latch.IsPPT coinSetupInterface := by
+  refine ⟨{
+    codec := fun _ _ => boolCodec
+    init := by simp only [latch, map_pure]; realize_ppt
+    handle := by
+      have hstep : ComputableInPolyTime
+          (fun (⟨_, _, state⟩ : PPTParam 0 × (Unit × List Bool) × List Bool) =>
+            (encBool (Decoder.bool.decode state), encBool true))
+          (encHandlerCall (encPPTParam 0) (encFinite coinSetupInterface.Channel) encBits)
+          (encProd encBits encBits) := by
+        have := Decoder.bool.computableInPolyTime
+        unfold encHandlerCall
+        realize_ppt
+      exact hstep.isOraclePPTOn.congr fun _ _ _ _ => rfl
+    normalize := WordCodec.computable_normalize_ofDecoder Decoder.bool
+    growth := fun _ _ => 0
+    growth_poly := PolyBounded.const 0
+    preserve := fun p req s result hr => by
+      dsimp only [wordHandle, latch, boolCodec, WordCodec.ofDecoder] at hr
+      obtain ⟨⟨_, b⟩, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
+      let s' : Bool := s
+      change (encBool b).length ≤ (encBool s').length + 0
+      cases b <;> cases s' <;> decide }⟩
+
+-- With independent setups both reads would return false, reversing the first result.
+-- A blocked party leaves the latch clear and returns no output.
+example (C : Finset (Fin 1)) :
+    IsPPT encBool (fun k z => GlobalExec latch coinReaderProto probeCoinGAdv C auxXorCoinEnv k z) ∧
+    ∀ k z, (GlobalExec latch coinReaderProto probeCoinGAdv C auxXorCoinEnv k z).eval =
+      PMF.pure (if (0 : Fin 1) ∈ C then false else z.headD false) := by
+  have hr : Machine.IsReplyBounded (n := 0) (fun k _ => latch k) WordInterface.empty
+      coinSetupInterface := by
+    refine ⟨fun _ => 1, PolyBounded.const 1, fun _ _ _ x _ => ?_⟩
+    rcases x with ⟨b, _⟩
+    change (encBool b).length ≤ 1
+    cases b <;> decide
+  refine ⟨isPPT_globalExec (WordPort.computable_partyIndex (n := 1) coinSetupPort)
+    latch_isPPT hr coinReaderProto_isPPT (isReplyBounded_coinProto coinReaderProto _)
+    probeCoinGAdv_isPPT probeCoinGAdv_isReplyBounded (auxXorCoinEnv_isPPT _) C, ?_⟩
+  intro k z
+  have step : (gExecMachine latch coinReaderProto probeCoinGAdv k C).runFrom
+      (auxXorCoinEnv k z) ((false, ()), false) =
+      pure ((if (0 : Fin 1) ∈ C then false else z.headD false), (false, ()), true) := by
+    by_cases hC : (0 : Fin 1) ∈ C <;>
+      uc_norm [auxXorCoinEnv, gExecMachine, Machine.comp, gLiftAdversary, shareRight,
+        routeCorrupt, coinReaderProto, latch, probeCoinGAdv, hC, ↓reduceIte, Equiv.prodAssoc_apply]
+    cases z.headD false <;> rfl
+  change (Machine.closeProgram (Prod.fst <$>
+    (gExecMachine latch coinReaderProto probeCoinGAdv k C).runFrom (auxXorCoinEnv k z)
+      ((false, ()), false))).eval = _
+  rw [step]
+  rfl
 
 end StrictPPTGlobalSetup
 

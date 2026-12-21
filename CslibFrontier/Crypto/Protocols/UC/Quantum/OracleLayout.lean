@@ -135,6 +135,16 @@ def regEmb (x : X) : Fin (n + 1) ↪ V :=
 def readEmb (x : X) : Fin (n + (n + 1)) ↪ V :=
   appendEmb L.scr (L.regEmb x) fun i j h => L.db_ne_scr (x, j) i h.symm
 
+/-- **A classical read** at `x`: the read gate on the scratch and register `x`, a measurement of
+the scratch with outcome `v`, the reset `xorConstGate v` of the scratch, then `cont v`. -/
+@[expose] noncomputable def readStep {α : Type} (x : X)
+    (cont : (Fin n → Bool) → ProbOracleComp (ClosedPorts V) α) :
+    ProbOracleComp (ClosedPorts V) α :=
+  PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨n + (n + 1), L.readEmb x, .unitary (readGate n)⟩))
+    fun _ => PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨n, L.scr, .measure⟩)) fun v =>
+      PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨n, L.scr, .unitary (xorConstGate v)⟩))
+        fun _ => cont v
+
 variable [Fintype X]
 
 /-- The database wires in the order of `dbWiresEquiv`: `X` enumerated by `Fintype.equivFin`, and
@@ -215,6 +225,14 @@ variable (L : DBLayout V X n) (f : V ↪ V')
 
 theorem readEmb_map (x : X) : (L.map f).readEmb x = (L.readEmb x).trans f := by
   rw [readEmb, readEmb, appendEmb_trans]
+  rfl
+
+/-- **Renaming the wires of a read step** is the read step of the moved layout. -/
+theorem simulate_wireMap_readStep {α : Type} (x : X)
+    (cont : (Fin n → Bool) → ProbOracleComp (ClosedPorts V) α) :
+    ProbOracleComp.simulate (wireMap f) (L.readStep x cont) =
+      (L.map f).readStep x fun v => ProbOracleComp.simulate (wireMap f) (cont v) := by
+  rw [readStep, readStep, readEmb_map]
   rfl
 
 end DBLayout

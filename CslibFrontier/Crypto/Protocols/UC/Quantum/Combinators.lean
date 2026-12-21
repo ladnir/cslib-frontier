@@ -343,7 +343,7 @@ theorem routeCorrupt_comp {n : ℕ} {In Out NetQ NetR : Type} {LP : Fin n × In 
   exact congrArg (QMachine.mk (M.comp P).State (M.comp P).init) (funext fun q => funext (key q))
 
 /-- Renaming the wires commutes with sending the imports to the right summand. -/
-private theorem simulate_wireMap_liftImports (LL : ιL → Type) (L : ιL → Type) {V V' β : Type}
+theorem simulate_wireMap_liftImports (LL : ιL → Type) (L : ιL → Type) {V V' β : Type}
     (g : V ↪ V') (p : ProbOracleComp (QPorts V LR R) β) :
     ProbOracleComp.simulate (wireMap g) (ProbOracleComp.simulate (liftImports LL L) p) =
       ProbOracleComp.simulate (liftImports LL L) (ProbOracleComp.simulate (wireMap g) p) := by
